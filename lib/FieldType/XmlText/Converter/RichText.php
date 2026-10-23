@@ -14,9 +14,9 @@ use ErrorException;
 use Ibexa\Contracts\Core\Repository\Repository;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use eZ\Publish\Core\FieldType\XmlText\Converter;
-use EzSystems\EzPlatformRichText\eZ\RichText\Converter\Aggregate;
-use EzSystems\EzPlatformRichText\eZ\RichText\Converter\Xslt;
-use EzSystems\EzPlatformRichText\eZ\RichText\Validator\Validator;
+use Ibexa\FieldTypeRichText\RichText\Converter\Aggregate;
+use Ibexa\FieldTypeRichText\RichText\Converter\Xslt;
+use Ibexa\FieldTypeRichText\RichText\Validator\Validator;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
@@ -26,7 +26,7 @@ class RichText implements Converter
     const INLINE_CUSTOM_TAG = 'inline';
     const BLOCK_CUSTOM_TAG = 'block';
     /**
-     * @var \EzSystems\EzPlatformRichText\eZ\RichText\Converter
+     * @var \Ibexa\Contracts\FieldTypeRichText\RichText\Converter
      */
     private $converter;
 
@@ -35,7 +35,7 @@ class RichText implements Converter
      */
     private $imageContentTypes;
     /**
-     * @var \EzSystems\EzPlatformRichText\eZ\RichText\ValidatorInterface
+     * @var \Ibexa\Contracts\FieldTypeRichText\RichText\ValidatorInterface
      */
     private $validator;
     /**
