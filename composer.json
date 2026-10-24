@@ -10,7 +10,7 @@
         }
     ],
     "require": {
-        "php": "^8.4 || ^8.5",
+        "php": "^8.3",
         "ext-xsl": "*",
         "ext-dom": "*",
         "ibexa/core": "^5.0",
