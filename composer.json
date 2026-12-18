@@ -10,13 +10,13 @@
         }
     ],
     "require": {
-        "php": "^8.3",
+        "php": ">=8.4",
         "ext-xsl": "*",
         "ext-dom": "*",
-        "ibexa/core": "^5.0",
-        "ibexa/content-forms": "^5.0",
-        "ibexa/fieldtype-richtext": "^5.0",
-        "ibexa/rest": "^5.0"
+        "ibexa/core": "~6.0.x-dev",
+        "ibexa/content-forms": "~6.0.x-dev",
+        "ibexa/fieldtype-richtext": "~6.0.x-dev",
+        "ibexa/rest": "~6.0.x-dev"
     },
     "require-dev": {
         "phpunit/phpunit": "^9.0",
@@ -46,12 +46,6 @@
             "@unit",
             "@integration"
         ]
-    },
-    "extra": {
-        "branch-alias": {
-            "dev-master": "2.0.x-dev",
-            "dev-5.x": "5.0.x-dev"
-        }
     },
     "replace": {
         "ezsystems/ezplatform-xmltext-fieldtype": "self.version"
