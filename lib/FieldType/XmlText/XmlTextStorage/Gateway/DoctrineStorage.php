@@ -6,8 +6,8 @@
  */
 namespace eZ\Publish\Core\FieldType\XmlText\XmlTextStorage\Gateway;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\FetchMode;
 use DOMDocument;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\FieldType\Url\UrlStorage\Gateway as UrlGateway;
@@ -215,11 +215,11 @@ class DoctrineStorage extends Gateway
             )->setParameter(
                 ':remote_ids',
                 $linksRemoteIds,
-                Connection::PARAM_STR_ARRAY
+                ArrayParameterType::STRING
             );
 
-            $statement = $q->execute();
-            foreach ($statement->fetchAll(FetchMode::ASSOCIATIVE) as $row) {
+            $statement = $q->executeQuery();
+            foreach ($statement->fetchAllAssociative() as $row) {
                 $objectRemoteIdMap[$row['remote_id']] = $row['id'];
             }
         }

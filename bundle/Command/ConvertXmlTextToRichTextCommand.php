@@ -6,7 +6,7 @@
  */
 namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Command;
 
-use Doctrine\DBAL\FetchMode;
+use Doctrine\DBAL\ArrayParameterType;
 use DOMDocument;
 use ErrorException;
 use Ibexa\Contracts\Core\Repository\Repository;
@@ -383,11 +383,11 @@ EOT
                     ':contentTypeIdentifiers'
                 )
             )
-            ->setParameter(':contentTypeIdentifiers', $contentTypeIdentifiers, Connection::PARAM_STR_ARRAY);
+            ->setParameter(':contentTypeIdentifiers', $contentTypeIdentifiers, ArrayParameterType::STRING);
 
-        $statement = $query->execute();
+        $statement = $query->executeQuery();
 
-        $columns = $statement->fetchAll(FetchMode::ASSOCIATIVE);
+        $columns = $statement->fetchAllAssociative();
         $result = [];
         foreach ($columns as $column) {
             $result[$column['identifier']] = $column['id'];
@@ -416,7 +416,7 @@ EOT
             $limit = self::MAX_OBJECTS_PER_CHILD;
 
             $statement = $this->gateway->getFieldRows('ezrichtext', $contentId, $offset, $limit);
-            while ($row = $statement->fetch(FetchMode::ASSOCIATIVE)) {
+            while ($row = $statement->fetchAssociative()) {
                 if (empty($row['data_text'])) {
                     $inputValue = Value::EMPTY_VALUE;
                 } else {
@@ -474,7 +474,7 @@ EOT
 
         $updateQuery = $this->gateway->getContentTypeFieldTypeUpdateQuery('ezxmltext', 'ezrichtext');
         if (!$dryRun) {
-            $updateQuery->execute();
+            $updateQuery->executeStatement();
         }
         $output->writeln("Converted $count ezxmltext field definitions to ezrichtext");
     }
@@ -483,7 +483,7 @@ EOT
     {
         $updateQuery = $this->gateway->getUpdateFieldRowQuery($id, $version, $datatext);
         if (!$dryRun) {
-            $updateQuery->execute();
+            $updateQuery->executeStatement();
         }
     }
 
@@ -625,7 +625,7 @@ EOT
     protected function convertFields($dryRun, $contentId, $checkDuplicateIds, $checkIdValues, $offset, $limit)
     {
         $statement = $this->gateway->getFieldRows(['ezxmltext', 'ezrichtext'], $contentId, $offset, $limit);
-        while ($row = $statement->fetch(FetchMode::ASSOCIATIVE)) {
+        while ($row = $statement->fetchAssociative()) {
             if ($row['data_type_string'] === 'ezrichtext') {
                 continue;
             }

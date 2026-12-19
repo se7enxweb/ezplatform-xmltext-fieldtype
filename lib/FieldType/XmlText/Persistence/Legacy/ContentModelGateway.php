@@ -6,8 +6,8 @@
  */
 namespace eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\FetchMode;
 
 class ContentModelGateway
 {
@@ -33,11 +33,11 @@ class ContentModelGateway
                     ':contentTypeIdentifiers'
                 )
             )
-            ->setParameter(':contentTypeIdentifiers', $contentTypeIdentifiers, Connection::PARAM_STR_ARRAY);
+            ->setParameter(':contentTypeIdentifiers', $contentTypeIdentifiers, ArrayParameterType::STRING);
 
-        $statement = $query->execute();
+        $statement = $query->executeQuery();
 
-        $columns = $statement->fetchAll(FetchMode::ASSOCIATIVE);
+        $columns = $statement->fetchAllAssociative();
         $result = [];
         foreach ($columns as $column) {
             $result[$column['identifier']] = $column['id'];
@@ -62,9 +62,9 @@ class ContentModelGateway
                 )
             )
             ->setParameter(':datatypestring', $fieldTypeIdentifier);
-        $statement = $query->execute();
+        $statement = $query->executeQuery();
 
-        return (int) $statement->fetchColumn();
+        return (int) $statement->fetchOne();
     }
 
     /**
@@ -111,7 +111,7 @@ class ContentModelGateway
             ->where(
                 $query->expr()->in(
                     'a.data_type_string',
-                    $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
+                    $query->createNamedParameter($datatypes, ArrayParameterType::STRING)
                 )
             );
 
@@ -125,9 +125,9 @@ class ContentModelGateway
             ->setParameter(':contentid', $contentId);
         }
 
-        $statement = $query->execute();
+        $statement = $query->executeQuery();
 
-        return (int) $statement->fetchColumn();
+        return (int) $statement->fetchOne();
     }
 
     /**
@@ -152,7 +152,7 @@ class ContentModelGateway
             ->where(
                 $query->expr()->in(
                     'a.data_type_string',
-                    $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
+                    $query->createNamedParameter($datatypes, ArrayParameterType::STRING)
                 )
             )
             ->orderBy('a.id');
@@ -170,7 +170,7 @@ class ContentModelGateway
             ->setParameter(':contentid', $contentId);
         }
 
-        return $query->execute();
+        return $query->executeQuery();
     }
 
     /**
@@ -248,8 +248,8 @@ class ContentModelGateway
             ->setParameter(':version', $version)
             ->setParameter(':language', $language);
 
-        $statement = $query->execute();
-        $count = (int)$statement->fetchColumn();
+        $statement = $query->executeQuery();
+        $count = (int)$statement->fetchOne();
 
         return $count === 1;
     }
@@ -295,6 +295,6 @@ class ContentModelGateway
             ->setParameter(':attributeid', $attributeId)
             ->setParameter(':version', $version)
             ->setParameter(':language', $language);
-        $updateQuery->execute();
+        $updateQuery->executeStatement();
     }
 }
