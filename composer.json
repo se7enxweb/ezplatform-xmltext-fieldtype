@@ -13,10 +13,10 @@
         "php": ">=8.4",
         "ext-xsl": "*",
         "ext-dom": "*",
-        "ibexa/core": "^6.0",
-        "ibexa/content-forms": "^6.0",
-        "ibexa/fieldtype-richtext": "^6.0",
-        "ibexa/rest": "^6.0"
+        "se7enxweb/exponential-platform-dxp-core": "^6.0.0.2",
+        "se7enxweb/content-forms": "^6.0.0.1",
+        "se7enxweb/fieldtype-richtext": "^6.0.0.1",
+        "se7enxweb/rest": "^6.0.0.1"
     },
     "require-dev": {
         "phpunit/phpunit": "^9.0",
