@@ -111,7 +111,7 @@ class ConvertXmlTextToRichTextCommand extends Command
         $this->exportDir = '';
     }
 
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setDescription(<<< EOT

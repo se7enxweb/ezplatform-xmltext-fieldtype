@@ -20,7 +20,7 @@ class FormType extends AbstractType
         $this->fieldTypeService = $fieldTypeService;
     }
 
-    public function buildForm(FormBuilderInterface $builder, array $options)
+    public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
             ->add('xml', TextareaType::class, ['attr' => ['rows' => 10]])
@@ -31,7 +31,7 @@ class FormType extends AbstractType
             );
     }
 
-    public function getBlockPrefix()
+    public function getBlockPrefix(): string
     {
         return 'ezplatform_fieldtype_ezxmltext';
     }

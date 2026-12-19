@@ -55,7 +55,7 @@ class ImportXmlCommand extends Command
         $this->exportDir = null;
     }
 
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setDescription(<<< EOT
