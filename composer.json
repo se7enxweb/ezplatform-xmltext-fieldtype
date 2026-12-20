@@ -1,6 +1,6 @@
 {
     "name": "se7enxweb/ezplatform-xmltext-fieldtype",
-    "description": "XmlText field type implementation for eZ Platform",
+    "description": "XmlText field type implementation for Exponential Platform 4.6",
     "license": "GPL-2.0-only",
     "type": "ezplatform-bundle",
     "authors": [
@@ -10,13 +10,13 @@
         }
     ],
     "require": {
-        "php": "^7.3 || ^8.0 || ^8.1 || ^8.2 || ^8.3 || ^8.4 || ^8.5",
+        "php": "^7.4 || ^8.0",
         "ext-xsl": "*",
         "ext-dom": "*",
-        "ezsystems/ezplatform-kernel": "^1.0",
-        "ezsystems/ezplatform-content-forms": "^1.0",
-        "ezsystems/ezplatform-richtext": "^2.0",
-        "ezsystems/ezplatform-rest": "^1.0"
+        "se7enxweb/exponential-platform-dxp-core": "^4.6.33.1",
+        "se7enxweb/content-forms": "^4.6.33.1",
+        "se7enxweb/fieldtype-richtext": "^4.6.33.1",
+        "se7enxweb/rest": "^4.6.33.1"
     },
     "require-dev": {
         "phpunit/phpunit": "^9.0",
@@ -49,7 +49,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-master": "2.0.x-dev"
+            "dev-4.x": "4.0.x-dev"
         }
     },
     "replace": {
