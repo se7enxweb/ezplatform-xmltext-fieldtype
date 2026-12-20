@@ -10,6 +10,7 @@ This is the XmlText field type for eZ Platform. It was extracted from the eZ Pub
 
 ### Support limitations
 
+- 4.x (releases 4.0.x): For Exponential Platform 4.6 and Exponential Platform Legacy 4.6, on the se7enxweb 4.6 platform packages (`^4.6.33.1`) with Legacy Bridge 4 and PHP 7.4 to 8.7
 - 2.x: For eZ Platform v3, this bundle is **only** supported for the purpose of migrating content from XmlText to RichText field type
 - 1.x: For eZ Platform v1 & v2, this bundle is supported for two use cases: Migration to Richtext, & rendering via Platform frontend\*.
 
