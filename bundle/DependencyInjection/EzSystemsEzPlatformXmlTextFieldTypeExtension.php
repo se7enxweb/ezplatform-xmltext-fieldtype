@@ -32,6 +32,9 @@ class EzSystemsEzPlatformXmlTextFieldTypeExtension extends Extension implements 
      */
     public function load(array $configs, ContainerBuilder $container)
     {
+        // The stylesheets in default_settings.yml, wherever the package is installed
+        $container->setParameter('ezxmltext.package_dir', dirname(__DIR__, 2));
+
         // Load core configuration
         $loader = new Loader\YamlFileLoader(
             $container,
@@ -63,7 +66,7 @@ class EzSystemsEzPlatformXmlTextFieldTypeExtension extends Extension implements 
         // Field type's Content field and ContentType field definition templates
         $configFile = __DIR__ . '/../Resources/config/ezpublish.yml';
         $config = Yaml::parse(file_get_contents($configFile));
-        $container->prependExtensionConfig('ezpublish', $config);
+        $container->prependExtensionConfig($container->hasExtension('ibexa') ? 'ibexa' : 'ezpublish', $config);
         $container->addResource(new FileResource($configFile));
     }
 }
