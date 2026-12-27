@@ -10,7 +10,7 @@ services:
     ezpublish.fieldType.ezxmltext.formMapper:
         class: eZ\Publish\Core\FieldType\XmlText\FormMapper
         tags:
-            - { name: ibexa.field_type.form_mapper.value, fieldType: ezxmltext }
+            - { name: ibexa.admin_ui.field_type.form.mapper.value, fieldType: ezxmltext }
 
     ezpublish.fieldType.ezxmltext.formType:
         class: eZ\Publish\Core\FieldType\XmlText\FormType

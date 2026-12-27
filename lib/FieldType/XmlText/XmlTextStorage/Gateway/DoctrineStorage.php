@@ -10,6 +10,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use DOMDocument;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Persistence\Legacy\Content\Gateway as ContentGateway;
 use Ibexa\Core\FieldType\Url\UrlStorage\Gateway as UrlGateway;
 use eZ\Publish\Core\FieldType\XmlText\XmlTextStorage\Gateway;
 use Ibexa\Contracts\Core\Persistence\Content\Field;
@@ -209,11 +210,11 @@ class DoctrineStorage extends Gateway
                 $this->connection->quoteIdentifier('id'),
                 $this->connection->quoteIdentifier('remote_id')
             )->from(
-                'ezcontentobject'
+                ContentGateway::CONTENT_ITEM_TABLE
             )->where(
                 $q->expr()->in('remote_id', ':remote_ids')
             )->setParameter(
-                ':remote_ids',
+                'remote_ids',
                 $linksRemoteIds,
                 ArrayParameterType::STRING
             );
