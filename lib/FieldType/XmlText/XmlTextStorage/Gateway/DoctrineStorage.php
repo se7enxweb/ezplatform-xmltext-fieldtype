@@ -74,6 +74,58 @@ class DoctrineStorage extends Gateway
                 $field->value->data = $doc->saveXML();
             }
         }
+
+        if ($this->resolveRemoteIds($doc)) {
+            $field->value->data = $doc->saveXML();
+        }
+    }
+
+    /**
+     * Gives elements that refer to content or a location by its remote ID the local ID.
+     *
+     * Texts from content packages of Exponential can have such references. Exponential looks them up when it shows the
+     * text. A reference to something that does not exist is left as it is.
+     *
+     * @param \DOMDocument $doc
+     *
+     * @return bool whether an element was changed
+     */
+    private function resolveRemoteIds(DOMDocument $doc)
+    {
+        $objects = [];
+        $nodes = [];
+        foreach (['link', 'embed', 'embed-inline'] as $tagName) {
+            foreach ($doc->getElementsByTagName($tagName) as $tag) {
+                if ($tag->getAttribute('object_id') !== '' || $tag->getAttribute('node_id') !== '') {
+                    continue;
+                }
+                if ($tag->getAttribute('object_remote_id') !== '') {
+                    $objects[$tag->getAttribute('object_remote_id')][] = $tag;
+                } elseif ($tag->getAttribute('node_remote_id') !== '') {
+                    $nodes[$tag->getAttribute('node_remote_id')][] = $tag;
+                }
+            }
+        }
+
+        $isChanged = false;
+        $objectIds = empty($objects) ? [] : $this->getObjectId(array_map('strval', array_keys($objects)));
+        foreach ($objectIds as $remoteId => $id) {
+            foreach ($objects[$remoteId] ?? [] as $tag) {
+                $tag->setAttribute('object_id', $id);
+                $tag->removeAttribute('object_remote_id');
+                $isChanged = true;
+            }
+        }
+        $nodeIds = empty($nodes) ? [] : $this->getNodeId(array_map('strval', array_keys($nodes)));
+        foreach ($nodeIds as $remoteId => $id) {
+            foreach ($nodes[$remoteId] ?? [] as $tag) {
+                $tag->setAttribute('node_id', $id);
+                $tag->removeAttribute('node_remote_id');
+                $isChanged = true;
+            }
+        }
+
+        return $isChanged;
     }
 
     /**
@@ -175,7 +227,9 @@ class DoctrineStorage extends Gateway
                 } elseif ($element->hasAttribute('object_remote_id')) {
                     $objectRemoteId = $element->getAttribute('object_remote_id');
                     if (!isset($objectRemoteIdMap[$objectRemoteId])) {
-                        throw new NotFoundException('object_remote_id', $objectRemoteId);
+                        // Kept as it is, like the ID of content that does not exist: texts from content packages of
+                        // Exponential can have it, and they must stay editable
+                        continue;
                     }
 
                     $element->setAttribute('object_id', $objectRemoteIdMap[$objectRemoteId]);
@@ -225,5 +279,36 @@ class DoctrineStorage extends Gateway
         }
 
         return $objectRemoteIdMap;
+    }
+
+    /**
+     * Returns the location IDs that belong to the remote IDs, with the remote ID as key.
+     *
+     * @param string[] $remoteIds
+     *
+     * @return array
+     */
+    protected function getNodeId(array $remoteIds)
+    {
+        $q = $this->connection->createQueryBuilder();
+        $q->select(
+            $this->connection->quoteIdentifier('node_id'),
+            $this->connection->quoteIdentifier('remote_id')
+        )->from(
+            'ezcontentobject_tree'
+        )->where(
+            $q->expr()->in('remote_id', ':remote_ids')
+        )->setParameter(
+            'remote_ids',
+            $remoteIds,
+            Connection::PARAM_STR_ARRAY
+        );
+
+        $nodeIds = [];
+        foreach ($q->execute()->fetchAll(FetchMode::ASSOCIATIVE) as $row) {
+            $nodeIds[$row['remote_id']] = $row['node_id'];
+        }
+
+        return $nodeIds;
     }
 }
