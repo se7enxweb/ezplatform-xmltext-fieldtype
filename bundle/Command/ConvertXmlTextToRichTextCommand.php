@@ -6,7 +6,6 @@
  */
 namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Command;
 
-use Doctrine\DBAL\ArrayParameterType;
 use DOMDocument;
 use ErrorException;
 use Ibexa\Contracts\Core\Repository\Repository;
@@ -241,6 +240,10 @@ EOT
 
     protected function baseExecute(InputInterface $input, OutputInterface $output, &$dryRun)
     {
+        if ($this->gateway->isDatabaseOfExponential()) {
+            throw new RuntimeException('This database belongs to an Exponential installation, which cannot read rich text. Nothing was converted.');
+        }
+
         $this->userLogin = $input->getOption('user');
         $this->login();
 
@@ -373,27 +376,7 @@ EOT
 
     protected function getContentTypeIds($contentTypeIdentifiers)
     {
-        $query = $this->dbal->createQueryBuilder();
-
-        $query->select('c.identifier, c.id')
-            ->from('ezcontentclass', 'c')
-            ->where(
-                $query->expr()->in(
-                    'c.identifier',
-                    ':contentTypeIdentifiers'
-                )
-            )
-            ->setParameter(':contentTypeIdentifiers', $contentTypeIdentifiers, ArrayParameterType::STRING);
-
-        $statement = $query->executeQuery();
-
-        $columns = $statement->fetchAllAssociative();
-        $result = [];
-        foreach ($columns as $column) {
-            $result[$column['identifier']] = $column['id'];
-        }
-
-        return $result;
+        return $this->gateway->getContentTypeIds($contentTypeIdentifiers);
     }
 
     protected function login()
@@ -405,7 +388,7 @@ EOT
 
     protected function fixEmbeddedImages($dryRun, $contentId, OutputInterface $output)
     {
-        $count = $this->gateway->getRowCountOfContentObjectAttributes('ezrichtext', $contentId);
+        $count = $this->gateway->getRowCountOfContentObjectAttributes('ibexa_richtext', $contentId);
 
         $output->writeln("Found $count field rows to convert.");
         $this->progressBarStart($output, $count);
@@ -415,7 +398,7 @@ EOT
         do {
             $limit = self::MAX_OBJECTS_PER_CHILD;
 
-            $statement = $this->gateway->getFieldRows('ezrichtext', $contentId, $offset, $limit);
+            $statement = $this->gateway->getFieldRows('ibexa_richtext', $contentId, $offset, $limit);
             while ($row = $statement->fetchAssociative()) {
                 if (empty($row['data_text'])) {
                     $inputValue = Value::EMPTY_VALUE;
@@ -472,7 +455,7 @@ EOT
         $count = $this->gateway->countContentTypeFieldsByFieldType('ezxmltext');
         $output->writeln("Found $count field definiton to convert.");
 
-        $updateQuery = $this->gateway->getContentTypeFieldTypeUpdateQuery('ezxmltext', 'ezrichtext');
+        $updateQuery = $this->gateway->getContentTypeFieldTypeUpdateQuery('ezxmltext', 'ibexa_richtext');
         if (!$dryRun) {
             $updateQuery->executeStatement();
         }
@@ -624,9 +607,9 @@ EOT
 
     protected function convertFields($dryRun, $contentId, $checkDuplicateIds, $checkIdValues, $offset, $limit)
     {
-        $statement = $this->gateway->getFieldRows(['ezxmltext', 'ezrichtext'], $contentId, $offset, $limit);
+        $statement = $this->gateway->getFieldRows(['ezxmltext', 'ibexa_richtext'], $contentId, $offset, $limit);
         while ($row = $statement->fetchAssociative()) {
-            if ($row['data_type_string'] === 'ezrichtext') {
+            if ($row['data_type_string'] === 'ibexa_richtext') {
                 continue;
             }
             if (empty($row['data_text'])) {
@@ -690,7 +673,7 @@ EOT
         $ezxmltextCount = $this->gateway->getRowCountOfContentObjectAttributes('ezxmltext', null);
         $output->writeln(" Found $ezxmltextCount");
         $output->write('Finding total number of ezxmltext and ezrichtext attributes...');
-        $count = $this->gateway->getRowCountOfContentObjectAttributes(['ezxmltext', 'ezrichtext'], null);
+        $count = $this->gateway->getRowCountOfContentObjectAttributes(['ezxmltext', 'ibexa_richtext'], null);
         $output->writeln(" Found $count");
 
         if ($count < self::MAX_OBJECTS_PER_CHILD * $this->maxConcurrency && $this->maxConcurrency > 1) {
