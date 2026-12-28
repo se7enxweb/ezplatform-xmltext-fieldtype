@@ -126,6 +126,26 @@ class UrlLinksTest extends TestCase
         self::assertSame([11, 99], $this->getLinks(2));
     }
 
+    /**
+     * Exponential keeps the remote ID in a text it imported.
+     */
+    public function testRemoteIdsAreRead(): void
+    {
+        $this->connection->executeStatement('CREATE TEMPORARY TABLE ibexa_content (id INTEGER, remote_id VARCHAR(100))');
+        $this->connection->executeStatement('CREATE TEMPORARY TABLE ibexa_content_tree (node_id INTEGER, remote_id VARCHAR(100))');
+        $this->connection->insert('ibexa_content', ['id' => 55, 'remote_id' => 'a1']);
+        $this->connection->insert('ibexa_content_tree', ['node_id' => 57, 'remote_id' => 'n1']);
+        $text = '<section><embed object_remote_id="a1"/><link node_remote_id="n1">text</link><embed object_remote_id="a2"/></section>';
+        $field = new Field(['id' => 5, 'value' => new FieldValue(['data' => $text])]);
+
+        $this->gateway->getFieldData($field);
+
+        self::assertStringContainsString(
+            '<embed object_id="55"/><link node_id="57">text</link><embed object_remote_id="a2"/>',
+            $field->value->data
+        );
+    }
+
     private function store(?string $xml): ?string
     {
         $field = new Field(['id' => 5, 'value' => new FieldValue(['data' => $xml])]);
