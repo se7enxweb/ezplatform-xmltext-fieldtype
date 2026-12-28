@@ -46,6 +46,9 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
+      # The packages of a project; the originals they replace need PHP 8.5
+      - run: composer require --dev --no-update "se7enxweb/exponential-platform-dxp:~6.0.0.1"
+
       - run: composer update --prefer-dist --no-progress --no-scripts
 
       - run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/bundle/Resources
