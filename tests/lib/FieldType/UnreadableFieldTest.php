@@ -105,7 +105,7 @@ final class UnreadableFieldTest extends TestCase
     #[DataProvider('provideUnreadableTexts')]
     public function testUntouchedTextInTheEditFormIsKept(string $text): void
     {
-        $value = new Value($text);
+        $value = Value::fromStoredText($text);
         $form = $this->createForm($value);
 
         $form->submit(['xml' => str_replace("\n", "\r\n", $form->get('xml')->getViewData())]);
@@ -116,7 +116,7 @@ final class UnreadableFieldTest extends TestCase
 
     public function testEditFormRefusesAnUnreadableChangeByName(): void
     {
-        $form = $this->createForm(new Value('<section><paragraph>first'));
+        $form = $this->createForm(Value::fromStoredText('<section><paragraph>first'));
 
         $form->submit(['xml' => '<section><paragraph>other']);
 
@@ -129,7 +129,7 @@ final class UnreadableFieldTest extends TestCase
 
     public function testCorrectedTextIsAccepted(): void
     {
-        $form = $this->createForm(new Value('<section><paragraph>first'));
+        $form = $this->createForm(Value::fromStoredText('<section><paragraph>first'));
 
         $form->submit(['xml' => '<section><paragraph>first</paragraph></section>']);
 
@@ -138,17 +138,45 @@ final class UnreadableFieldTest extends TestCase
         self::assertStringContainsString('<paragraph>first</paragraph>', (string)$form->getData());
     }
 
-    public function testBlankTextsAndDocumentsAreEmpty(): void
+    public function testBlankTextsAreEmpty(): void
     {
         $type = new Type();
 
         self::assertTrue($type->isEmptyValue(new Value()));
-        self::assertTrue($type->isEmptyValue(new Value('')));
+        self::assertTrue($type->isEmptyValue(Value::fromStoredText('')));
         self::assertTrue($type->isEmptyValue(new Value('<section/>')));
-        self::assertTrue($type->isEmptyValue(new Value("<?xml version=\"1.0\"?>\n")));
-        self::assertTrue($type->isEmptyValue(new Value(new DOMDocument())));
-        self::assertSame('', $type->getName(new Value(new DOMDocument()), new FieldDefinition(), 'eng-GB'));
+        self::assertTrue($type->isEmptyValue(Value::fromStoredText("<?xml version=\"1.0\"?>\n")));
         self::assertFalse($type->isEmptyValue(new Value('<section><paragraph>a</paragraph></section>')));
+    }
+
+    #[DataProvider('provideUnreadableTexts')]
+    public function testTextFromOutsideIsRefusedByName(string $text): void
+    {
+        $type = new Type();
+
+        // A document of invalid input saves as an XML declaration
+        foreach ([new Value($text), new Value(new DOMDocument()), new Value("<?xml version=\"1.0\"?>\n")] as $value) {
+            self::assertNull($value->getUnreadableText());
+            self::assertFalse($type->isEmptyValue($type->acceptValue($value)));
+            self::assertSame('', $type->getName($value, new FieldDefinition(), 'eng-GB'));
+            $errors = $type->validate(new FieldDefinition(['identifier' => 'body']), $value);
+            self::assertCount(1, $errors);
+            self::assertStringContainsString('"body"', (string)$errors[0]->getTranslatableMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $type->acceptValue($text);
+    }
+
+    public function testRemovedTextInTheEditFormIsEmpty(): void
+    {
+        $form = $this->createForm(Value::fromStoredText('<section><paragraph>first'));
+
+        $form->submit(['xml' => '']);
+
+        self::assertTrue($form->isSynchronized());
+        self::assertNull($form->getData()->getUnreadableText());
+        self::assertTrue((new Type())->isEmptyValue($form->getData()));
     }
 
     #[DataProvider('provideUnreadableTexts')]

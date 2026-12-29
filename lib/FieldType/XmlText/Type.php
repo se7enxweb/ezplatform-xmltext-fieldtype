@@ -131,9 +131,15 @@ class Type extends FieldType
      */
     public function isEmptyValue(SPIValue $value)
     {
-        // A text that cannot be read is not empty: a required field can be saved with it
+        if ($value->xml === null) {
+            return true;
+        }
+
+        // A text that cannot be read is not empty: a required field can be saved with it. A document without an element
+        // is not empty either: validate() refuses it, so it cannot replace a text.
         return $value->getUnreadableText() === null
-            && ($value->xml === null || $value->xml->documentElement === null || !$value->xml->documentElement->hasChildNodes());
+            && $value->xml->documentElement !== null
+            && !$value->xml->documentElement->hasChildNodes();
     }
 
     /**
@@ -203,7 +209,7 @@ class Type extends FieldType
         }
 
         $value = new Value($hash['xml']);
-        if ($value->getUnreadableText() !== null) {
+        if ($value->xml->documentElement === null) {
             throw new InvalidArgumentException('$hash', 'The text is no valid XML');
         }
 
@@ -236,7 +242,7 @@ class Type extends FieldType
      */
     public function fromPersistenceValue(FieldValue $fieldValue)
     {
-        return new Value($fieldValue->data);
+        return Value::fromStoredText((string)$fieldValue->data);
     }
 
     /**
@@ -282,6 +288,17 @@ class Type extends FieldType
         if ($value->getUnreadableText() !== null) {
             // The stored text is carried over unchanged
             return $validationErrors;
+        }
+
+        if ($value->xml->documentElement === null) {
+            return [
+                new ValidationError(
+                    'The new text of the field "%field%" is no valid XML. The stored text was kept.',
+                    null,
+                    ['%field%' => $fieldDefinition->getName() ?? $fieldDefinition->getIdentifier()],
+                    'xml'
+                ),
+            ];
         }
 
         if ($this->internalLinkValidator !== null) {

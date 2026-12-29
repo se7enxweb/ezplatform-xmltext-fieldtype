@@ -45,14 +45,30 @@ EOT;
         if ($xmlDoc instanceof DOMDocument) {
             $this->xml = $xmlDoc;
         } else {
-            $document = StoredText::load((string)$xmlDoc);
-            if ($document === null) {
-                // Shown as an empty document and stored as it was
-                $this->unreadableText = (string)$xmlDoc;
-                $document = StoredText::load(self::EMPTY_VALUE);
-            }
-            $this->xml = $document;
+            // A text that is no valid XML gives a document without an element. Type::validate() refuses it.
+            $this->xml = StoredText::load($xmlDoc === null ? self::EMPTY_VALUE : (string)$xmlDoc) ?? new DOMDocument();
         }
+    }
+
+    /**
+     * Creates the value of a stored text. If it is no valid XML, it is shown as an empty document and stored as it was.
+     *
+     * Only for texts that come from the storage: such a text is not refused.
+     */
+    public static function fromStoredText(string $text): self
+    {
+        // Such a text holds nothing
+        if (StoredText::isBlank($text)) {
+            return new self();
+        }
+
+        $value = new self($text);
+        if ($value->xml->documentElement === null) {
+            $value = new self();
+            $value->unreadableText = $text;
+        }
+
+        return $value;
     }
 
     /**

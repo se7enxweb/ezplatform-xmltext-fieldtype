@@ -32,7 +32,7 @@ class SearchField implements Indexable
      */
     public function getIndexData(Field $field, FieldDefinition $fieldDefinition)
     {
-        $document = (new Value($field->value->data))->xml;
+        $document = Value::fromStoredText((string)$field->value->data)->xml;
 
         return [
             new Search\Field(

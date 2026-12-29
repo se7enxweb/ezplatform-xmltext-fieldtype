@@ -51,6 +51,11 @@ class FormValueTransformer implements DataTransformerInterface
             return $this->unreadableValue;
         }
 
+        // The form showed the text, so somebody has removed it
+        if (!isset($value['xml']) || $value['xml'] === '') {
+            return $this->fieldType->getEmptyValue();
+        }
+
         try {
             return $this->fieldType->fromHash($value);
         } catch (InvalidArgumentException $e) {

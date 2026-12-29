@@ -26,14 +26,12 @@ final class StoredText
     /**
      * Returns the document of a text, or null if the text cannot be read.
      *
-     * A blank text gives an empty document.
-     *
      * @param string[] $errors
      */
     public static function load(string $text, array &$errors = []): ?DOMDocument
     {
-        if (self::isBlank($text)) {
-            $text = Value::EMPTY_VALUE;
+        if ($text === '') {
+            return null;
         }
 
         $document = new DOMDocument();

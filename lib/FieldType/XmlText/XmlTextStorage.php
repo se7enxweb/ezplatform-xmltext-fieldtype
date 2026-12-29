@@ -36,9 +36,13 @@ class XmlTextStorage extends GatewayBasedStorage
             return true;
         }
 
+        if (StoredText::isBlank($field->value->data)) {
+            return false;
+        }
+
         $errors = [];
         if (StoredText::load($field->value->data, $errors) !== null) {
-            return !StoredText::isBlank($field->value->data);
+            return true;
         }
 
         if ($this->logger !== null && $loadedVersion !== null) {
