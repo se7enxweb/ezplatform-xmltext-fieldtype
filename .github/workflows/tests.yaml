@@ -57,6 +57,9 @@ jobs:
       - name: Conversion to rich text
         run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Converter/CompleteTextTest.php
 
+      - name: The conversion command
+        run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/bundle/Command
+
       - name: Queries on SQLite
         run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Storage
 

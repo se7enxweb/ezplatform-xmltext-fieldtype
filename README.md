@@ -60,3 +60,20 @@ It contains, in a JSON structure, the `original` (ezxmltext) value, and the `con
 written to the database.
 
 Once you are ready to convert, drop `-v` and `--dry-run`.
+
+### Fields to correct after the conversion
+
+Some content is allowed in XmlText but not in RichText, for example a whole paragraph inside of an inline custom tag.
+The command keeps such content and stores it, but the result does not fit the RichText schema. It then logs what does not
+fit, followed by the place of the field:
+
+```
+Field "body" (#745) of content item #52, version 3, language eng-GB was converted with errors, see above. Its content is kept. Open the content item, correct this field and publish it.
+```
+
+Open each of these content items, correct the field and publish it.
+
+Up to v6.0.0 the command dropped text in two cases: text inside of elements, after comments and in further CDATA sections
+of a `literal` with `class="html"`, and the content of an inline custom tag that has no text of its own, for example when
+all of it is bold. Only content that was converted with such a version is affected. To convert it again you need the
+original XML, so keep a backup of the database from before the conversion.
