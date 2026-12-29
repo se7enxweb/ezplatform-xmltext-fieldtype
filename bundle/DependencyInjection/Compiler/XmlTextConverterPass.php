@@ -20,7 +20,7 @@ use Symfony\Component\DependencyInjection\Reference;
  */
 class XmlTextConverterPass implements CompilerPassInterface
 {
-    public function process(ContainerBuilder $container)
+    public function process(ContainerBuilder $container): void
     {
         if (!$container->hasDefinition('ezpublish.fieldType.ezxmltext.converter.html5')) {
             return;
