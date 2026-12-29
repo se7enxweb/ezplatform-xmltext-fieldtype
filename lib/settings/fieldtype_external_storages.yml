@@ -6,5 +6,6 @@ services:
         class: "%ezpublish.fieldType.ezxmltext.externalStorage.class%"
         arguments:
             - "@ezpublish.fieldType.ezxmltext.storage_gateway"
+            - "@?logger"
         tags:
             - {name: ezpublish.fieldType.externalStorageHandler, alias: ezxmltext}
