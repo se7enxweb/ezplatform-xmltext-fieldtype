@@ -85,3 +85,16 @@ jobs:
         env:
           DATABASE_URL: pgsql://postgres:root@127.0.0.1:35432/testdb?serverVersion=17
         run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Storage
+
+      - name: The stored content model on SQLite
+        run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Persistence
+
+      - name: The stored content model on MariaDB
+        env:
+          DATABASE_URL: mysql://root:root@127.0.0.1:33306/testdb?serverVersion=11.4.0-MariaDB
+        run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Persistence
+
+      - name: The stored content model on PostgreSQL
+        env:
+          DATABASE_URL: pgsql://postgres:root@127.0.0.1:35432/testdb?serverVersion=17
+        run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Persistence

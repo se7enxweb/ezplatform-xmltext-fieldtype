@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'ezcontentclass' => [
+    'ibexa_content_type' => [
         0 => [
             'always_available' => 0,
             'contentobject_name' => '<name>',
@@ -20,7 +20,7 @@ return [
             'sort_field' => 1,
             'sort_order' => 1,
             'url_alias_name' => '',
-            'version' => 0,
+            'status' => 0,
         ],
         1 => [
             'always_available' => 0,
@@ -40,7 +40,7 @@ return [
             'sort_field' => 1,
             'sort_order' => 1,
             'url_alias_name' => '',
-            'version' => 0,
+            'status' => 0,
         ],
         2 => [
             'always_available' => 0,
@@ -60,7 +60,7 @@ return [
             'sort_field' => 1,
             'sort_order' => 1,
             'url_alias_name' => '',
-            'version' => 0,
+            'status' => 0,
         ],
     ],
 ];
