@@ -189,6 +189,14 @@ function show(Repository $repository, string $fieldType): void
     check(substr_count($page, 'The target') === 1, 'the embedded item is shown once');
 }
 
+function plain(Repository $repository): void
+{
+    $target = $repository->getContentService()->loadContentInfoByRemoteId(TARGET);
+    $page = getPage(browser(), sprintf('/view/content/%d/full/1/%d', $target->id, $target->mainLocationId));
+    echo $page, "\n";
+    check(str_contains($page, 'Text of the target'), 'a text without an embed is shown');
+}
+
 /**
  * @return array<string, string> texts by version number and field id
  */
@@ -302,6 +310,7 @@ try {
         'create' => create($repository, $connection),
         'edit' => edit($repository, $connection),
         'show' => show($repository, 'ezxmltext'),
+        'plain' => plain($repository),
         'refused' => refused($repository, $connection),
         'damage' => damage($repository, $connection),
         'kept' => kept($repository, $connection),

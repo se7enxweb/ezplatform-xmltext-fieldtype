@@ -13,6 +13,8 @@ jobs:
             fail-fast: false
             matrix:
                 include:
+                    - { line: '5', state: 'bundle v5.0.7 and field type v5.0.4', project: '~5.0.3', bundle: '', own: '' }
+                    - { line: '5', state: 'bundle with 10 merged and field type v5.0.4', project: '~5.0.3', bundle: 'ecde65d46fbd744861bdbc1bc46996da4ee392ed', bundle-version: '5.0.9999', own: '' }
                     - { line: '5', state: 'corrected', project: '~5.0.3', bundle: 'xml-text-embeds-5.0.x', bundle-version: '5.0.9999', own: '5.x-dev' }
                     - { line: '6', state: 'corrected', project: '~6.0.0', bundle: 'xml-text-embeds-6.x', bundle-version: '6.0.9999', own: '6.x-dev', source: '6.x' }
         env:
@@ -87,6 +89,10 @@ jobs:
               if: ${{ !cancelled() }}
               working-directory: project
               run: php ../package/tests/site/xml_text.php show
+            - name: Show an item without an embed
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: php ../package/tests/site/xml_text.php plain
             - name: Refuse and keep
               if: ${{ !cancelled() && matrix.own }}
               working-directory: project
