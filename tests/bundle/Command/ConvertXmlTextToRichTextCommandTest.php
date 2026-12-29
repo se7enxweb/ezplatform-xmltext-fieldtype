@@ -22,7 +22,7 @@ use eZ\Publish\Core\FieldType\XmlText\Converter\RichText;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway;
 use EzSystems\EzPlatformXmlTextFieldTypeBundle\Command\ConvertXmlTextToRichTextCommand;
 use EzSystems\EzPlatformXmlTextFieldTypeBundle\Command\ConvertXmlTextToRichTextCommandSubProcess;
-use EzSystems\EzPlatformRichText\eZ\RichText\Validator\Validator;
+use Ibexa\FieldTypeRichText\RichText\Validator\Validator;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;

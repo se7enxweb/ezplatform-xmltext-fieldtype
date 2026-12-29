@@ -8,7 +8,7 @@ namespace EzSystems\EzPlatformXmlTextFieldType\Tests\FieldType\Converter;
 
 use DOMDocument;
 use eZ\Publish\Core\FieldType\XmlText\Converter\RichText;
-use EzSystems\EzPlatformRichText\eZ\RichText\Validator\Validator;
+use Ibexa\FieldTypeRichText\RichText\Validator\Validator;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
