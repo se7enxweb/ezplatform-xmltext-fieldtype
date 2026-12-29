@@ -1,0 +1,69 @@
+name: Conversion to rich text
+
+# The older suites of this package need packages that no longer install. This job runs the tests of the conversion to
+# rich text in a new project, with the packages and the security policy of that project.
+
+on:
+    push:
+        branches: ['2.x']
+    pull_request: ~
+    workflow_dispatch: ~
+
+permissions:
+    contents: read
+
+concurrency:
+    group: conversion-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    conversion:
+        name: Conversion (PHP ${{ matrix.php }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+
+        services:
+            postgres:
+                image: postgres:17
+                env:
+                    POSTGRES_PASSWORD: root
+                    POSTGRES_DB: testdb
+                ports: ['35432:5432']
+                options: --health-cmd=pg_isready --health-interval=5s --health-retries=20
+
+        strategy:
+            fail-fast: false
+            matrix:
+                php: ['8.0', '8.5']
+
+        steps:
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              with:
+                  persist-credentials: false
+                  path: package
+
+            - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+              with:
+                  php-version: ${{ matrix.php }}
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, mbstring, zip, pdo_sqlite, pdo_pgsql
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+
+            - name: Install the package in a new project
+              env:
+                  COMPOSER_NO_INTERACTION: 1
+                  PACKAGE: '{"type":"path","url":"../package","options":{"symlink":false,"versions":{"se7enxweb/ezplatform-xmltext-fieldtype":"2.0.9999"}}}'
+              run: |
+                  composer create-project --no-install --no-scripts --no-progress "se7enxweb/exponential-platform-legacy:~3.3.0" project
+                  cd project
+                  composer config repositories.package "$PACKAGE"
+                  composer require --no-update "se7enxweb/ezplatform-xmltext-fieldtype:2.0.9999"
+                  composer require --dev --no-update "phpunit/phpunit:^8.5 || ^9.6"
+                  composer update --no-scripts --no-progress
+                  composer show se7enxweb/ezplatform-xmltext-fieldtype | grep -F '2.0.9999'
+
+            - name: All text is kept
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/CompleteTextTest.php
