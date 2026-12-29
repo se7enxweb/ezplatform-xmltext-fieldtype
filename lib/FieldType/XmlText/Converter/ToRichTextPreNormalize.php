@@ -45,7 +45,7 @@ class ToRichTextPreNormalize implements Converter
      *
      * @return \DOMDocument
      */
-    public function convert(DOMDocument $document)
+    public function convert(DOMDocument $document): DOMDocument
     {
         foreach ($this->converters as $converter) {
             $converter->convert($document);
