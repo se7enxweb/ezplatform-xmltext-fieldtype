@@ -11,16 +11,62 @@
 namespace eZ\Publish\Core\FieldType\XmlText;
 
 use Ibexa\Contracts\Core\FieldType\GatewayBasedStorage;
+use Ibexa\Contracts\Core\FieldType\StorageGatewayInterface;
 use Ibexa\Contracts\Core\Persistence\Content\Field;
 use Ibexa\Contracts\Core\Persistence\Content\VersionInfo;
+use Psr\Log\LoggerInterface;
 
 class XmlTextStorage extends GatewayBasedStorage
 {
+    /** @var \Psr\Log\LoggerInterface|null */
+    private $logger;
+
+    public function __construct(StorageGatewayInterface $gateway, ?LoggerInterface $logger = null)
+    {
+        parent::__construct($gateway);
+        $this->logger = $logger;
+    }
+
+    /**
+     * A text that cannot be read stays as it is, new versions and copies get it unchanged.
+     */
+    private function isReadable(Field $field, ?VersionInfo $loadedVersion = null): bool
+    {
+        if ($field->value->data === null) {
+            return true;
+        }
+
+        if (StoredText::isBlank($field->value->data)) {
+            return false;
+        }
+
+        $errors = [];
+        if (StoredText::load($field->value->data, $errors) !== null) {
+            return true;
+        }
+
+        if ($this->logger !== null && $loadedVersion !== null) {
+            $this->logger->warning('XmlText document cannot be read', [
+                'contentId' => $loadedVersion->contentInfo->id,
+                'versionNo' => $loadedVersion->versionNo,
+                'languageCode' => $field->languageCode,
+                'fieldId' => $field->id,
+                'errors' => $errors,
+            ]);
+        }
+
+        return false;
+    }
+
     /**
      * @see \eZ\Publish\SPI\FieldType\FieldStorage
      */
     public function storeFieldData(VersionInfo $versionInfo, Field $field)
     {
+        if (!$this->isReadable($field)) {
+            return;
+        }
+
         $update = $this->gateway->storeFieldData($versionInfo, $field);
 
         if ($update) {
@@ -36,7 +82,9 @@ class XmlTextStorage extends GatewayBasedStorage
      */
     public function getFieldData(VersionInfo $versionInfo, Field $field)
     {
-        $this->gateway->getFieldData($field);
+        if ($this->isReadable($field, $versionInfo)) {
+            $this->gateway->getFieldData($field);
+        }
     }
 
     public function deleteFieldData(VersionInfo $versionInfo, array $fieldIds)

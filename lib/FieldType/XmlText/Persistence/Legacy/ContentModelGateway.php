@@ -8,6 +8,8 @@ namespace eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Query\QueryBuilder;
 use Ibexa\Core\Persistence\Legacy\Content\Gateway as ContentGateway;
 use Ibexa\Core\Persistence\Legacy\Content\Type\Gateway as ContentTypeGateway;
 use Ibexa\Core\Persistence\Legacy\SharedDatabase\ExponentialDatabase;
@@ -178,7 +180,8 @@ class ContentModelGateway
                     $query->createNamedParameter($datatypes, ArrayParameterType::STRING)
                 )
             )
-            ->orderBy('a.id');
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
 
         if ($contentId === null) {
             $query->setFirstResult($offset)
@@ -194,6 +197,56 @@ class ContentModelGateway
         }
 
         return $query->executeQuery();
+    }
+
+    /**
+     * The position of the last field in the next batch, or null when there are no more fields.
+     *
+     * A position is the id and the version of a field: versions of a content item share the ids of their fields.
+     *
+     * @return int[]|null
+     */
+    public function getEndOfBatch(string $datatype, int $afterId, int $afterVersion, int $size): ?array
+    {
+        $rows = $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.id, a.version')
+            ->setMaxResults($size)
+            ->executeQuery()
+            ->fetchAllNumeric();
+
+        return $rows === [] ? null : array_map('intval', end($rows));
+    }
+
+    /**
+     * The fields after the first position, up to and including the second one.
+     */
+    public function getFieldRowsBetween(
+        string $datatype,
+        int $afterId,
+        int $afterVersion,
+        int $lastId,
+        int $lastVersion
+    ): array {
+        return $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.*')
+            ->andWhere('a.id < :lastId OR (a.id = :lastId AND a.version <= :lastVersion)')
+            ->setParameter('lastId', $lastId, ParameterType::INTEGER)
+            ->setParameter('lastVersion', $lastVersion, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchAllAssociative();
+    }
+
+    private function createFieldsAfterQuery(string $datatype, int $afterId, int $afterVersion): QueryBuilder
+    {
+        return $this->dbal->createQueryBuilder()
+            ->from(ContentGateway::CONTENT_FIELD_TABLE, 'a')
+            ->where('a.data_type_string = :datatype')
+            ->andWhere('a.id > :afterId OR (a.id = :afterId AND a.version > :afterVersion)')
+            ->setParameter('datatype', $datatype)
+            ->setParameter('afterId', $afterId, ParameterType::INTEGER)
+            ->setParameter('afterVersion', $afterVersion, ParameterType::INTEGER)
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
     }
 
     /**

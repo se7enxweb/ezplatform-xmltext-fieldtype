@@ -15,28 +15,23 @@ class ConvertXmlTextToRichTextCommandSubProcess extends ConvertXmlTextToRichText
         parent::configure();
         $this
             ->setDescription('internal command used by ezxmltext:convert-to-richtext')
-            ->addOption(
-                'offset',
-                null,
-                InputOption::VALUE_REQUIRED,
-                'Offset'
-            )
-            ->addOption(
-                'limit',
-                null,
-                InputOption::VALUE_REQUIRED,
-                'Limit'
-            );
+            ->addOption('after-id', null, InputOption::VALUE_REQUIRED, 'Id of the field before the first one')
+            ->addOption('after-version', null, InputOption::VALUE_REQUIRED, 'Version of the field before the first one')
+            ->addOption('last-id', null, InputOption::VALUE_REQUIRED, 'Id of the last field')
+            ->addOption('last-version', null, InputOption::VALUE_REQUIRED, 'Version of the last field');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $this->baseExecute($input, $output, $dryRun);
 
-        $offset = $input->getOption('offset');
-        $limit = $input->getOption('limit');
+        $rows = $this->getFieldRowsBetween(
+            [(int) $input->getOption('after-id'), (int) $input->getOption('after-version')],
+            [(int) $input->getOption('last-id'), (int) $input->getOption('last-version')]
+        );
+        $this->convertFields($dryRun, $rows, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'));
 
-        $this->convertFields($dryRun, null, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'), $offset, $limit);
+        // Fields that were left unchanged are in the log for the main process. It ends with the exit code for them.
 
         return 0;
     }

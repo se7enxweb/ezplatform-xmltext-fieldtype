@@ -3,5 +3,6 @@ services:
         class: eZ\Publish\Core\FieldType\XmlText\XmlTextStorage
         arguments:
             - "@ezpublish.fieldType.ezxmltext.storage_gateway"
+            - "@?logger"
         tags:
             - {name: ibexa.field_type.storage.external.handler, alias: ezxmltext}
