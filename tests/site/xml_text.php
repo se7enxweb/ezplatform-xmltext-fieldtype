@@ -73,8 +73,10 @@ function create(Repository $repository): void
     $struct->mainLanguageCode = 'eng-GB';
     $struct->names = ['eng-GB' => 'XML text test'];
     $struct->nameSchema = $struct->urlAliasSchema = '<title>';
+    $position = 0;
     foreach (['title' => 'ibexa_string', 'body' => 'ezxmltext'] as $identifier => $fieldType) {
         $definition = $types->newFieldDefinitionCreateStruct($identifier, $fieldType);
+        $definition->position = ++$position;
         $definition->names = ['eng-GB' => ucfirst($identifier)];
         $struct->addFieldDefinition($definition);
     }
