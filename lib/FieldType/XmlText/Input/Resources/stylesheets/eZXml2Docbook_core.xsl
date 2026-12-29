@@ -33,7 +33,7 @@
           <xsl:with-param name="align" select="@custom:align"/>
         </xsl:call-template>
       </xsl:if>
-      <xsl:if test="./text()">
+      <xsl:if test="./* | ./text()">
         <xsl:element name="ezcontent" namespace="http://docbook.org/ns/docbook">
           <xsl:apply-templates/>
         </xsl:element>
@@ -88,7 +88,8 @@
             <xsl:value-of select="'rawhtml'"/>
           </xsl:attribute>
           <xsl:element name="ezcontent">
-            <xsl:value-of select="./text()"/>
+            <!-- All text, also from inside of elements and from several text nodes. Elements do not become markup. -->
+            <xsl:value-of select="."/>
           </xsl:element>
           <xsl:if test="@*[namespace-uri() = 'http://ez.no/namespaces/ezpublish3/custom/' and not( local-name() = 'class' )]">
             <xsl:element name="ezconfig">
