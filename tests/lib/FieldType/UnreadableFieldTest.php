@@ -198,7 +198,7 @@ final class UnreadableFieldTest extends TestCase
 
         self::assertCount(2, $fields);
         foreach ($fields as $field) {
-            self::assertSame('', trim($field->getValue()));
+            self::assertSame('', trim($field->value));
         }
     }
 
