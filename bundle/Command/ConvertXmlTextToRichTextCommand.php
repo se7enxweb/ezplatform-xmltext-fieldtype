@@ -27,6 +27,8 @@ use Symfony\Component\Process\Process;
 class ConvertXmlTextToRichTextCommand extends Command
 {
     const MAX_OBJECTS_PER_CHILD = 1000;
+
+    private int $batchSize = self::MAX_OBJECTS_PER_CHILD;
     const DEFAULT_REPOSITORY_USER = 'admin';
 
     /**
@@ -396,7 +398,7 @@ EOT
         $offset = 0;
         $totalCount = 0;
         do {
-            $limit = self::MAX_OBJECTS_PER_CHILD;
+            $limit = $this->batchSize;
 
             $statement = $this->gateway->getFieldRows('ibexa_richtext', $contentId, $offset, $limit);
             while ($row = $statement->fetchAssociative()) {
@@ -443,8 +445,8 @@ EOT
                 }
             }
             $this->progressBarAdvance($offset);
-            $offset += self::MAX_OBJECTS_PER_CHILD;
-        } while ($offset + self::MAX_OBJECTS_PER_CHILD <= $count);
+            $offset += $this->batchSize;
+        } while ($offset + $this->batchSize <= $count);
         $this->progressBarFinish();
 
         $output->writeln(PHP_EOL . 'Updated ezembed tags in $totalCount field(s)');
@@ -697,10 +699,10 @@ EOT
         $count = $this->gateway->getRowCountOfContentObjectAttributes(['ezxmltext', 'ibexa_richtext'], null);
         $output->writeln(" Found $count");
 
-        if ($count < self::MAX_OBJECTS_PER_CHILD * $this->maxConcurrency && $this->maxConcurrency > 1) {
+        if ($count < $this->batchSize * $this->maxConcurrency && $this->maxConcurrency > 1) {
             $objectsPerChild = (int) ceil($count / $this->maxConcurrency);
         } else {
-            $objectsPerChild = self::MAX_OBJECTS_PER_CHILD;
+            $objectsPerChild = $this->batchSize;
         }
         $offset = 0;
         $fork = $this->maxConcurrency > 1;
