@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Tests\Command;
 
+use Closure;
 use Composer\Autoload\ClassLoader;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -27,7 +28,6 @@ use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use ReflectionClass;
-use ReflectionProperty;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use TypeError;
@@ -565,7 +565,10 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
             $this->createLogger(),
         ];
         $command = new $class(...$arguments);
-        (new ReflectionProperty(ConvertXmlTextToRichTextCommand::class, 'batchSize'))->setValue($command, $batchSize);
+        $setBatchSize = function (int $batchSize): void {
+            $this->batchSize = $batchSize;
+        };
+        Closure::bind($setBatchSize, $command, ConvertXmlTextToRichTextCommand::class)($batchSize);
         if ($class === ConvertXmlTextToRichTextCommand::class) {
             $options += ['--no-progress' => true];
         }
