@@ -1,0 +1,149 @@
+name: Embeds check
+on:
+    push:
+        branches: [embeds-check]
+permissions:
+    contents: read
+jobs:
+    site:
+        name: ${{ matrix.line }}, ${{ matrix.state }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { line: '5', state: 'released', project: '~5.0.3', bundle: '', own: '' }
+                    - { line: '5', state: 'corrected', project: '~5.0.3', bundle: 'xml-text-embeds-5.0.x', bundle-version: '5.0.9999', own: '5.x-dev' }
+                    - { line: '6', state: 'released', project: '~6.0.0', bundle: '', own: '' }
+                    - { line: '6', state: 'corrected', project: '~6.0.0', bundle: 'xml-text-embeds-6.x', bundle-version: '6.0.9999', own: '' }
+        env:
+            COMPOSER_NO_INTERACTION: 1
+            SITE_URL: http://127.0.0.1:8080
+        steps:
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              with: { persist-credentials: false, path: package }
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              if: ${{ matrix.bundle }}
+              with: { persist-credentials: false, path: bundle, repository: se7enxweb/site-legacy-bundle, ref: '${{ matrix.bundle }}' }
+            - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+              with:
+                  php-version: '8.5'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, mbstring, zip, sodium, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - name: Create the project
+              env:
+                  PACKAGE: '{"type":"path","url":"../package","options":{"symlink":false,"versions":{"se7enxweb/ezplatform-xmltext-fieldtype":"${{ matrix.own }}"}}}'
+                  BUNDLE: '{"type":"path","url":"../bundle","options":{"symlink":false,"versions":{"se7enxweb/site-legacy-bundle":"${{ matrix.bundle-version }}"}}}'
+              run: |
+                  composer create-project --no-install --no-scripts --no-progress "se7enxweb/exponential-platform-legacy:${{ matrix.project }}" project
+                  cd project
+                  UPDATE="symfony/browser-kit symfony/css-selector symfony/http-client symfony/mime"
+                  if [ -n "${{ matrix.own }}" ]; then composer config repositories.package "$PACKAGE"; UPDATE="$UPDATE se7enxweb/ezplatform-xmltext-fieldtype"; fi
+                  if [ -n "${{ matrix.bundle }}" ]; then composer config repositories.bundle "$BUNDLE"; UPDATE="$UPDATE se7enxweb/site-legacy-bundle"; fi
+                  composer require --dev --no-update symfony/browser-kit symfony/css-selector symfony/http-client symfony/mime
+                  composer update --no-progress $UPDATE
+                  composer show | grep -E 'site-legacy-bundle|xmltext|legacy-bridge|fieldtype-richtext|ibexa-site-api|dxp-core'
+                  {
+                      echo "APP_ENV=dev"
+                      echo "APP_SECRET=$(openssl rand -hex 16)"
+                      echo 'DATABASE_URL="sqlite:///%kernel.project_dir%/var/data_%kernel.environment%.db"'
+                      echo "MESSENGER_TRANSPORT_DSN=sync://"
+                      echo "SEARCH_ENGINE=legacy"
+                  } > .env.local
+                  cp ../package/tests/site/xml_text_test.yaml config/packages/
+                  mkdir -p templates/xml_text_test
+                  cp ../package/tests/site/*.html.twig templates/xml_text_test/
+            - name: Install the database
+              working-directory: project
+              run: |
+                  php bin/console exponential:install --no-interaction exponential-oss
+                  php bin/console cache:clear
+            - name: Names of the configuration
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: |
+                  set +e
+                  for t in ezpublish.view_provider ibexa.view.provider ezpublish_legacy.templating.converter; do echo "##### tag $t"; php bin/console debug:container --tag=$t; done
+                  for s in ezpublish.image_alias.variation_purger ibexa.image_alias.variation_purger ezpublish.image_alias.variation_path_generator ibexa.image_alias.variation_path_generator ezpublish.api.repository ibexa.api.repository ezpublish.fieldType.ezxmltext.converter.embedToHtml5; do echo "##### service $s"; php bin/console debug:container $s 2>&1 | head -14; done
+                  echo "##### functions"; php bin/console debug:twig 2>&1 | grep -E "ez_render_field|ibexa_render_field"
+                  echo "##### lint"; php bin/console lint:twig vendor/se7enxweb/site-legacy-bundle/bundle/Resources/views
+                  php bin/console lint:container
+                  true
+            - name: Start the web server
+              working-directory: project
+              run: |
+                  nohup php -S 127.0.0.1:8080 -t public public/index.php > var/server.log 2>&1 &
+                  for i in $(seq 1 30); do curl -s -o /dev/null "$SITE_URL/" && break; sleep 2; done
+            - name: Create, edit and publish
+              working-directory: project
+              run: |
+                  php ../package/tests/site/xml_text.php create
+                  php ../package/tests/site/xml_text.php edit
+            - name: Show
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: php ../package/tests/site/xml_text.php show
+            - name: Refuse and keep
+              if: ${{ !cancelled() && matrix.own }}
+              working-directory: project
+              run: |
+                  php ../package/tests/site/xml_text.php refused
+                  php ../package/tests/site/xml_text.php damage
+                  php bin/console cache:pool:clear --all
+                  php ../package/tests/site/xml_text.php kept
+            - name: Convert
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: |
+                  php bin/console ezxmltext:convert-to-richtext --concurrency=1 --no-interaction -v
+                  php bin/console cache:pool:clear --all
+                  php ../package/tests/site/xml_text.php converted
+            - name: Show the logs
+              if: ${{ failure() }}
+              working-directory: project
+              run: tail -n 40 var/server.log; grep -h CRITICAL var/log/*.log | cut -c1-1200 | tail -5
+
+    command-46:
+        name: 4.6, released, conversion command
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        env:
+            COMPOSER_NO_INTERACTION: 1
+        steps:
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              with: { persist-credentials: false, path: package }
+            - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+              with:
+                  php-version: '8.3'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, mbstring, zip, sodium, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - name: Create the project
+              run: |
+                  composer create-project --no-install --no-scripts --no-progress "se7enxweb/exponential-platform-legacy:~4.6.0" project
+                  cd project
+                  composer update --no-progress
+                  composer show | grep -E 'site-legacy-bundle|xmltext|legacy-bridge|fieldtype-richtext|dxp-core'
+                  {
+                      echo "APP_ENV=dev"
+                      echo "APP_SECRET=$(openssl rand -hex 16)"
+                      echo 'DATABASE_URL="sqlite:///%kernel.project_dir%/var/data_%kernel.environment%.db"'
+                      echo "MESSENGER_TRANSPORT_DSN=sync://"
+                      echo "SEARCH_ENGINE=legacy"
+                  } > .env.local
+            - name: Install the database
+              working-directory: project
+              run: |
+                  php bin/console list | grep -E ':install|xmltext'
+                  php bin/console exponential:install --no-interaction exponential-oss || php bin/console ibexa:install --no-interaction ibexa-oss
+                  php bin/console cache:clear
+            - name: One item with an XML text
+              working-directory: project
+              run: php ../package/tests/site/create46.php
+            - name: Convert
+              working-directory: project
+              run: php bin/console ezxmltext:convert-to-richtext --concurrency=1 --no-interaction -v
