@@ -1,11 +1,11 @@
 <?php
 
 return [
-    'ezcontentclass_attribute' => [
+    'ibexa_content_type_field_definition' => [
         0 => [
             'can_translate' => 1,
             'category' => '',
-            'contentclass_id' => 1,
+            'content_type_id' => 1,
             'data_float1' => 0,
             'data_float2' => 0,
             'data_float3' => 0,
@@ -29,12 +29,12 @@ return [
             'serialized_data_text' => 'a:2:{s:6:"eng-GB";s:0:"";s:16:"always-available";s:6:"eng-GB";}',
             'serialized_description_list' => 'a:2:{s:6:"eng-GB";s:0:"";s:16:"always-available";s:6:"eng-GB";}',
             'serialized_name_list' => 'a:2:{s:6:"eng-GB";s:7:"Summary";s:16:"always-available";s:6:"eng-GB";}',
-            'version' => 0,
+            'status' => 0,
         ],
         1 => [
             'can_translate' => 1,
             'category' => '',
-            'contentclass_id' => 1,
+            'content_type_id' => 1,
             'data_float1' => 0,
             'data_float2' => 0,
             'data_float3' => 0,
@@ -58,12 +58,12 @@ return [
             'serialized_data_text' => 'a:2:{s:6:"eng-GB";s:0:"";s:16:"always-available";s:6:"eng-GB";}',
             'serialized_description_list' => 'a:2:{s:6:"eng-GB";s:0:"";s:16:"always-available";s:6:"eng-GB";}',
             'serialized_name_list' => 'a:2:{s:6:"eng-GB";s:11:"Description";s:16:"always-available";s:6:"eng-GB";}',
-            'version' => 0,
+            'status' => 0,
         ],
         2 => [
             'can_translate' => 1,
             'category' => '',
-            'contentclass_id' => 1,
+            'content_type_id' => 1,
             'data_float1' => 0,
             'data_float2' => 0,
             'data_float3' => 0,
@@ -87,7 +87,7 @@ return [
             'serialized_data_text' => 'a:2:{s:6:"eng-GB";s:0:"";s:16:"always-available";s:6:"eng-GB";}',
             'serialized_description_list' => 'a:2:{s:6:"eng-GB";s:0:"";s:16:"always-available";s:6:"eng-GB";}',
             'serialized_name_list' => 'a:2:{s:6:"eng-GB";s:4:"Name";s:16:"always-available";s:6:"eng-GB";}',
-            'version' => 0,
+            'status' => 0,
         ],
     ],
 ];

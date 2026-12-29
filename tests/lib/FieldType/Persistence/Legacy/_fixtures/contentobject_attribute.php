@@ -1,10 +1,10 @@
 <?php
 
 return [
-    'ezcontentobject_attribute' => [
+    'ibexa_content_field' => [
         0 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 181,
+            'content_type_field_definition_id' => 181,
             'contentobject_id' => 68,
             'data_float' => 0,
             'data_int' => null,
@@ -19,7 +19,7 @@ return [
         ],
         1 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 182,
+            'content_type_field_definition_id' => 182,
             'contentobject_id' => 68,
             'data_float' => 0,
             'data_int' => null,
@@ -34,7 +34,7 @@ return [
         ],
         2 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 183,
+            'content_type_field_definition_id' => 183,
             'contentobject_id' => 68,
             'data_float' => 0,
             'data_int' => 1045487555,
@@ -49,7 +49,7 @@ return [
         ],
         3 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 184,
+            'content_type_field_definition_id' => 184,
             'contentobject_id' => 68,
             'data_float' => 0,
             'data_int' => 1045487555,
@@ -64,7 +64,7 @@ return [
         ],
         4 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 185,
+            'content_type_field_definition_id' => 185,
             'contentobject_id' => 68,
             'data_float' => 0,
             'data_int' => 1045487555,
@@ -79,7 +79,7 @@ return [
         ],
         5 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 186,
+            'content_type_field_definition_id' => 186,
             'contentobject_id' => 68,
             'data_float' => 0,
             'data_int' => null,
@@ -95,7 +95,7 @@ return [
         ],
         6 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 181,
+            'content_type_field_definition_id' => 181,
             'contentobject_id' => 69,
             'data_float' => 0,
             'data_int' => null,
@@ -110,7 +110,7 @@ return [
         ],
         7 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 183,
+            'content_type_field_definition_id' => 183,
             'contentobject_id' => 69,
             'data_float' => 0,
             'data_int' => null,
@@ -125,7 +125,7 @@ return [
         ],
         8 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 183,
+            'content_type_field_definition_id' => 183,
             'contentobject_id' => 69,
             'data_float' => 0,
             'data_int' => null,
@@ -140,7 +140,7 @@ return [
         ],
         9 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 183,
+            'content_type_field_definition_id' => 183,
             'contentobject_id' => 69,
             'data_float' => 0,
             'data_int' => null,
@@ -155,12 +155,12 @@ return [
         ],
         10 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 183,
+            'content_type_field_definition_id' => 183,
             'contentobject_id' => 70,
             'data_float' => 0,
             'data_int' => null,
             'data_text' => '<section xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ezxhtml="http://ez.no/xmlns/ezpublish/docbook/xhtml" xmlns:ezcustom="http://ez.no/xmlns/ezpublish/docbook/custom" version="5.0-variant ezpublish-1.0"><title ezxhtml:level="2">header1text</title></section>',
-            'data_type_string' => 'ezrichtext',
+            'data_type_string' => 'ibexa_richtext',
             'id' => '297',
             'language_code' => 'nor-NO',
             'language_id' => 2,
@@ -170,12 +170,12 @@ return [
         ],
         11 => [
             'attribute_original_id' => 0,
-            'contentclassattribute_id' => 183,
+            'content_type_field_definition_id' => 183,
             'contentobject_id' => 70,
             'data_float' => 0,
             'data_int' => null,
             'data_text' => '<section xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ezxhtml="http://ez.no/xmlns/ezpublish/docbook/xhtml" xmlns:ezcustom="http://ez.no/xmlns/ezpublish/docbook/custom" version="5.0-variant ezpublish-1.0"><title ezxhtml:level="2">header1text</title></section>',
-            'data_type_string' => 'ezrichtext',
+            'data_type_string' => 'ibexa_richtext',
             'id' => '298',
             'language_code' => 'eng-GB',
             'language_id' => '1',

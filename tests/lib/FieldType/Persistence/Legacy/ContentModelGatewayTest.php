@@ -8,19 +8,15 @@ declare(strict_types=1);
 
 namespace EzSystems\EzPlatformXmlTextFieldType\Tests\FieldType\Persistence\Legacy;
 
-use function count;
-use Doctrine\DBAL\FetchMode;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway;
+use Ibexa\Core\Persistence\Legacy\Content\Gateway as ContentGateway;
+use PHPUnit\Framework\Attributes\DataProvider;
 
-class ContentModelGatewayTest extends BaseTest
+use function count;
+
+class ContentModelGatewayTest extends DatabaseTestCase
 {
-    public function setUp(): void
-    {
-        parent::setUp();
-        $this->getSetupFactory()->resetDB();
-    }
-
-    public function getContentTypeIdsProvider(): array
+    public static function getContentTypeIdsProvider(): array
     {
         return [
             [
@@ -35,13 +31,10 @@ class ContentModelGatewayTest extends BaseTest
     }
 
     /**
-     * @dataProvider getContentTypeIdsProvider
-     *
      * @param string[] $identifiers
      * @param array $expected Content Type identifier to ID map
-     *
-     * @throws \ErrorException
      */
+    #[DataProvider('getContentTypeIdsProvider')]
     public function testGetContentTypeIds(array $identifiers, array $expected): void
     {
         $this->insertDatabaseFixture(__DIR__ . '/_fixtures/contentclass.php');
@@ -50,9 +43,6 @@ class ContentModelGatewayTest extends BaseTest
         $this->assertEquals($expected, $ids);
     }
 
-    /**
-     * @throws \ErrorException
-     */
     public function testCountContentTypeFieldsByFieldType(): void
     {
         $this->insertDatabaseFixture(__DIR__ . '/_fixtures/contentclass_attribute.php');
@@ -68,9 +58,6 @@ class ContentModelGatewayTest extends BaseTest
         $this->assertEquals(0, $count, 'Expected to find 0 content type fields');
     }
 
-    /**
-     * @throws \ErrorException
-     */
     public function testGetContentTypeFieldTypeUpdateQuery(): void
     {
         $this->insertDatabaseFixture(__DIR__ . '/_fixtures/contentclass_attribute.php');
@@ -79,14 +66,14 @@ class ContentModelGatewayTest extends BaseTest
         $count1 = $gatewayService->countContentTypeFieldsByFieldType('ezxmltext');
         $this->assertEquals(2, $count1, 'Expected to find 2 field definitions subject for conversion');
 
-        $updateQuery = $gatewayService->getContentTypeFieldTypeUpdateQuery('ezxmltext', 'ezrichtext');
-        $updateQuery->execute();
+        $updateQuery = $gatewayService->getContentTypeFieldTypeUpdateQuery('ezxmltext', 'ibexa_richtext');
+        $updateQuery->executeStatement();
 
         $count2 = $gatewayService->countContentTypeFieldsByFieldType('ezxmltext');
         $this->assertEquals(0, $count2, 'Expected all field definitions to be converted');
     }
 
-    public function getRowCountOfContentObjectAttributesProvider(): array
+    public static function getRowCountOfContentObjectAttributesProvider(): array
     {
         return [
             [
@@ -115,23 +102,19 @@ class ContentModelGatewayTest extends BaseTest
                 5,
             ],
             [
-                ['ezrichtext'],
+                ['ibexa_richtext'],
                 null,
                 2,
             ],
             [
-                ['ezxmltext', 'ezrichtext'],
+                ['ezxmltext', 'ibexa_richtext'],
                 null,
                 7,
             ],
         ];
     }
 
-    /**
-     * @dataProvider getRowCountOfContentObjectAttributesProvider
-     *
-     * @throws \ErrorException
-     */
+    #[DataProvider('getRowCountOfContentObjectAttributesProvider')]
     public function testGetRowCountOfContentObjectAttributes(
         array $datatypeString,
         ?int $contentId,
@@ -145,7 +128,7 @@ class ContentModelGatewayTest extends BaseTest
         $this->assertEquals($expectedCount, $count, 'Number of attributes does not match');
     }
 
-    public function getFieldRowsProvider(): array
+    public static function getFieldRowsProvider(): array
     {
         return [
             [ //test $contentId
@@ -156,7 +139,7 @@ class ContentModelGatewayTest extends BaseTest
                 [
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 68,
                         'data_float' => 0,
                         'data_int' => 1045487555,
@@ -171,7 +154,7 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => '184',
+                        'content_type_field_definition_id' => '184',
                         'contentobject_id' => 68,
                         'data_float' => '0',
                         'data_int' => 1045487555,
@@ -194,7 +177,7 @@ class ContentModelGatewayTest extends BaseTest
                 [
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 68,
                         'data_float' => 0,
                         'data_int' => 1045487555,
@@ -217,7 +200,7 @@ class ContentModelGatewayTest extends BaseTest
                 [
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => '184',
+                        'content_type_field_definition_id' => '184',
                         'contentobject_id' => 68,
                         'data_float' => '0',
                         'data_int' => 1045487555,
@@ -240,7 +223,7 @@ class ContentModelGatewayTest extends BaseTest
                 [
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => '184',
+                        'content_type_field_definition_id' => '184',
                         'contentobject_id' => 68,
                         'data_float' => '0',
                         'data_int' => 1045487555,
@@ -255,7 +238,7 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => '69',
                         'data_float' => '0',
                         'data_int' => null,
@@ -271,14 +254,14 @@ class ContentModelGatewayTest extends BaseTest
                 ],
             ],
             [ // test multiple datatype strings
-                ['ezxmltext', 'ezrichtext'],
+                ['ezxmltext', 'ibexa_richtext'],
                 null,
                 0,
                 100,
                 [
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 68,
                         'data_float' => 0,
                         'data_int' => 1045487555,
@@ -293,7 +276,7 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => '184',
+                        'content_type_field_definition_id' => '184',
                         'contentobject_id' => 68,
                         'data_float' => '0',
                         'data_int' => 1045487555,
@@ -308,7 +291,7 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => '69',
                         'data_float' => 0,
                         'data_int' => null,
@@ -323,7 +306,7 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 69,
                         'data_float' => 0,
                         'data_int' => null,
@@ -338,7 +321,7 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 69,
                         'data_float' => 0,
                         'data_int' => null,
@@ -353,12 +336,12 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 70,
                         'data_float' => 0,
                         'data_int' => null,
                         'data_text' => '<section xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ezxhtml="http://ez.no/xmlns/ezpublish/docbook/xhtml" xmlns:ezcustom="http://ez.no/xmlns/ezpublish/docbook/custom" version="5.0-variant ezpublish-1.0"><title ezxhtml:level="2">header1text</title></section>',
-                        'data_type_string' => 'ezrichtext',
+                        'data_type_string' => 'ibexa_richtext',
                         'id' => '297',
                         'language_code' => 'nor-NO',
                         'language_id' => 2,
@@ -368,12 +351,12 @@ class ContentModelGatewayTest extends BaseTest
                     ],
                     [
                         'attribute_original_id' => 0,
-                        'contentclassattribute_id' => 183,
+                        'content_type_field_definition_id' => 183,
                         'contentobject_id' => 70,
                         'data_float' => 0,
                         'data_int' => null,
                         'data_text' => '<section xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ezxhtml="http://ez.no/xmlns/ezpublish/docbook/xhtml" xmlns:ezcustom="http://ez.no/xmlns/ezpublish/docbook/custom" version="5.0-variant ezpublish-1.0"><title ezxhtml:level="2">header1text</title></section>',
-                        'data_type_string' => 'ezrichtext',
+                        'data_type_string' => 'ibexa_richtext',
                         'id' => '298',
                         'language_code' => 'eng-GB',
                         'language_id' => '1',
@@ -386,11 +369,7 @@ class ContentModelGatewayTest extends BaseTest
         ];
     }
 
-    /**
-     * @dataProvider getFieldRowsProvider
-     *
-     * @throws \ErrorException
-     */
+    #[DataProvider('getFieldRowsProvider')]
     public function testGetFieldRows(
         array $datatypeString,
         ?int $contentId,
@@ -403,7 +382,7 @@ class ContentModelGatewayTest extends BaseTest
         $gatewayService = $this->getGatewayService();
         $statement = $gatewayService->getFieldRows($datatypeString, $contentId, $offset, $limit);
         $index = 0;
-        while ($row = $statement->fetch(FetchMode::ASSOCIATIVE)) {
+        while ($row = $statement->fetchAssociative()) {
             $this->assertLessThan(count($expectedRows), $index, 'Too many rows returned by getFieldRows');
             $this->assertEquals($expectedRows[$index], $row, 'Result from getFieldRows() did not return expected result');
             ++$index;
@@ -411,33 +390,17 @@ class ContentModelGatewayTest extends BaseTest
         $this->assertEquals(count($expectedRows), $index, 'Too few rows returned by getFieldRows');
     }
 
-    /**
-     * @throws \ErrorException
-     */
-    protected function getFieldRows(int $contentId): array
+    private function getAllFieldRows(): array
     {
-        $gatewayService = $this->getGatewayService();
-        $statement = $gatewayService->getFieldRows('ezxmltext', $contentId, 0, 100);
-
-        return $statement->fetchAll(FetchMode::ASSOCIATIVE);
+        return $this->connection->createQueryBuilder()
+            ->select('a.*')
+            ->from(ContentGateway::CONTENT_FIELD_TABLE, 'a')
+            ->orderBy('a.id')
+            ->executeQuery()
+            ->fetchAllAssociative();
     }
 
-    /**
-     * @throws \ErrorException
-     */
-    public function getAllFieldRows(): array
-    {
-        $query = $this->getRawDatabaseConnection()->createQueryBuilder();
-        $query->select('a.*')
-            ->from('ezcontentobject_attribute', 'a')
-            ->orderBy('a.id');
-
-        $statement = $query->execute();
-
-        return $statement->fetchAll(FetchMode::ASSOCIATIVE);
-    }
-
-    public function getUpdateFieldRowQueryProvider(): array
+    public static function getUpdateFieldRowQueryProvider(): array
     {
         return [
             [
@@ -453,11 +416,7 @@ class ContentModelGatewayTest extends BaseTest
         ];
     }
 
-    /**
-     * @dataProvider getUpdateFieldRowQueryProvider
-     *
-     * @throws \ErrorException
-     */
+    #[DataProvider('getUpdateFieldRowQueryProvider')]
     public function testGetUpdateFieldRowQuery(int $id, int $version, string $datatext): void
     {
         $this->insertDatabaseFixture(__DIR__ . '/_fixtures/contentobject_attribute.php');
@@ -466,13 +425,13 @@ class ContentModelGatewayTest extends BaseTest
         $originalRows = $this->getAllFieldRows();
 
         $updateQuery = $gatewayService->getUpdateFieldRowQuery($id, $version, $datatext);
-        $updateQuery->execute();
+        $updateQuery->executeStatement();
 
         $updatedRows = $this->getAllFieldRows();
         foreach ($originalRows as $expectedRow) {
             if ($expectedRow['id'] == $id && $expectedRow['version'] == $version) {
                 $expectedRow['data_text'] = $datatext;
-                $expectedRow['data_type_string'] = 'ezrichtext';
+                $expectedRow['data_type_string'] = 'ibexa_richtext';
             }
 
             $rowFound = false;
@@ -487,7 +446,7 @@ class ContentModelGatewayTest extends BaseTest
         }
     }
 
-    public function contentObjectAttributeExistsProvider(): array
+    public static function contentObjectAttributeExistsProvider(): array
     {
         return [
             [
@@ -528,11 +487,7 @@ class ContentModelGatewayTest extends BaseTest
         ];
     }
 
-    /**
-     * @dataProvider contentObjectAttributeExistsProvider
-     *
-     * @throws \ErrorException
-     */
+    #[DataProvider('contentObjectAttributeExistsProvider')]
     public function testContentObjectAttributeExists(
         int $objectId,
         int $attributeId,
@@ -548,7 +503,7 @@ class ContentModelGatewayTest extends BaseTest
         $this->assertEquals($expectedResult, $result, 'contentObjectAttributeExists() did not return expected value');
     }
 
-    public function updateContentObjectAttributeProvider(): array
+    public static function updateContentObjectAttributeProvider(): array
     {
         return [
             [
@@ -582,11 +537,7 @@ class ContentModelGatewayTest extends BaseTest
         ];
     }
 
-    /**
-     * @dataProvider updateContentObjectAttributeProvider
-     *
-     * @throws \ErrorException
-     */
+    #[DataProvider('updateContentObjectAttributeProvider')]
     public function testUpdateContentObjectAttribute(
         string $xml,
         int $objectId,
@@ -622,18 +573,8 @@ class ContentModelGatewayTest extends BaseTest
         }
     }
 
-    /**
-     * @throws \ErrorException
-     */
-    protected function getGatewayService(): ContentModelGateway
+    private function getGatewayService(): ContentModelGateway
     {
-        $serviceContainer = $this->getSetupFactory()->getServiceContainer();
-
-        /** @var \eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway $contentModelGateway */
-        $contentModelGateway = $serviceContainer->get(
-            'ezxmltext.persistence.legacy.content_model_gateway'
-        );
-
-        return $contentModelGateway;
+        return new ContentModelGateway($this->connection);
     }
 }
