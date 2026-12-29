@@ -166,6 +166,15 @@ jobs:
                   php ../package/tests/site/xml_text.php edit
                   php ../package/tests/site/xml_text.php show
 
+            # The cache still has the text of before, so it is cleared after the change in the database
+            - name: Refuse new texts that cannot be read and keep a stored one
+              working-directory: project
+              run: |
+                  php ../package/tests/site/xml_text.php refused
+                  php ../package/tests/site/xml_text.php damage
+                  php bin/console cache:pool:clear --all
+                  php ../package/tests/site/xml_text.php kept
+
             - name: Convert it to rich text and show it again
               working-directory: project
               run: |
