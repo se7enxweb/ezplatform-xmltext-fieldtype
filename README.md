@@ -80,6 +80,7 @@ page and the editor show them empty or without formatting. Therefore:
 
 Correct the XML of each field in the database, in the column `data_text` of the table `ibexa_content_field`, in the row
 with this id and version. With `--export-dir` the command also writes the stored text of each of these fields to a file.
+These files hold content: use a private directory, not one that a web server delivers.
 Then run the command again. It converts only the fields that are left. You can also stop the command at any time and run
 it again: each field is either converted or unchanged.
 

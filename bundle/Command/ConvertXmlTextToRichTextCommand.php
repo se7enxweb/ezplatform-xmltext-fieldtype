@@ -8,7 +8,6 @@ namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Command;
 
 use DOMDocument;
 use ErrorException;
-use Exception;
 use Ibexa\Contracts\Core\Repository\Repository;
 use eZ\Publish\Core\FieldType\XmlText\Converter\RichText as RichTextConverter;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway as Gateway;
@@ -24,13 +23,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 class ConvertXmlTextToRichTextCommand extends Command
 {
     const MAX_OBJECTS_PER_CHILD = 1000;
+    const DEFAULT_REPOSITORY_USER = 'admin';
 
     private int $batchSize = self::MAX_OBJECTS_PER_CHILD;
-    const DEFAULT_REPOSITORY_USER = 'admin';
 
     /**
      * @var \eZ\Publish\API\Repository\Repository
@@ -724,8 +724,10 @@ EOT
         foreach ($rows as $row) {
             try {
                 $converted = $this->convertField($row, $checkDuplicateIds, $checkIdValues);
-            } catch (Exception $e) {
-                $this->leaveUnchanged($row, $e->getMessage());
+            } catch (Throwable $e) {
+                // A fault in the converter for one field must not stop the conversion of the others
+                $reason = $e instanceof RuntimeException ? $e->getMessage() : \get_class($e) . ': ' . $e->getMessage();
+                $this->leaveUnchanged($row, $reason);
                 continue;
             }
 
@@ -743,7 +745,7 @@ EOT
     }
 
     /**
-     * @throws \Exception If there is no complete result. The field must not be changed then.
+     * @throws \Throwable If there is no complete result. The field must not be changed then.
      */
     private function convertField(array $row, $checkDuplicateIds, $checkIdValues): string
     {

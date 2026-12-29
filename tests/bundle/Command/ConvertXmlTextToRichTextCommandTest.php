@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Tests\Command;
 
+use Composer\Autoload\ClassLoader;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -22,10 +23,13 @@ use Ibexa\FieldTypeRichText\RichText\Validator\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use ReflectionClass;
 use ReflectionProperty;
+use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
+use TypeError;
 
 /**
  * Runs the whole command on the database in DATABASE_URL, or on SQLite in memory.
@@ -49,6 +53,8 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
     /** @var string[] */
     private array $notes = [];
 
+    private ?string $stopAfter = null;
+
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/' . uniqid('xmltext_command_', true);
@@ -59,11 +65,16 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
                 ? (new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql']))->parse($url)
                 : ['driver' => 'pdo_sqlite', 'memory' => true]
         );
+        $this->createTables('CREATE TEMPORARY TABLE');
+    }
+
+    private function createTables(string $create): void
+    {
         foreach ([
-            'CREATE TEMPORARY TABLE ibexa_content_type (id INTEGER, status INTEGER, identifier TEXT)',
-            'CREATE TEMPORARY TABLE ibexa_content_type_field_definition'
+            $create . ' ibexa_content_type (id INTEGER, status INTEGER, identifier TEXT)',
+            $create . ' ibexa_content_type_field_definition'
                 . ' (id INTEGER, status INTEGER, identifier TEXT, data_type_string TEXT, data_text2 TEXT)',
-            'CREATE TEMPORARY TABLE ibexa_content_field (id INTEGER, version INTEGER, contentobject_id INTEGER,'
+            $create . ' ibexa_content_field (id INTEGER, version INTEGER, contentobject_id INTEGER,'
                 . ' content_type_field_definition_id INTEGER, language_code TEXT, data_type_string TEXT, data_text TEXT)',
             "INSERT INTO ibexa_content_type VALUES (5, 0, 'image')",
             "INSERT INTO ibexa_content_type_field_definition VALUES (120, 0, 'body', 'ezxmltext', '')",
@@ -189,6 +200,113 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
         self::assertStringContainsString('(#2) of content item #1002, version 1, language eng-GB: ', $this->output);
     }
 
+    public function testFaultInTheConverterDoesNotStopTheOtherFields(): void
+    {
+        foreach ([1, 2, 3] as $id) {
+            $this->addField($id, 1, 'text ' . $id);
+        }
+        $before = $this->getRow(2, 1);
+        $real = self::createConverter($this->createLogger());
+        $converter = $this->createStub(RichText::class);
+        $converter->method('getErrors')->willReturn([]);
+        $converter->method('getCustomTagLog')->willReturn(['inline' => [], 'block' => []]);
+        $converter->method('convert')->willReturnCallback(
+            static fn (DOMDocument $document) => $document->textContent === 'text 2'
+                ? throw new TypeError('wrong type')
+                : $real->convert($document)
+        );
+
+        self::assertSame(1, $this->runCommand([], 1000, $converter));
+
+        self::assertSame($before, $this->getRow(2, 1));
+        self::assertSame(['text 1', 'text 3'], array_map([$this, 'getText'], $this->getFields()));
+        self::assertStringContainsString(
+            '- Field "body" (#2) of content item #1002, version 1, language eng-GB: TypeError: wrong type',
+            $this->output
+        );
+    }
+
+    /**
+     * Two sub-processes at a time and four parts. The unreadable field is alone in the last part.
+     */
+    public function testSubProcessesConvertAllFields(): void
+    {
+        $this->connection = self::connectToFile($this->directory);
+        $this->createTables('CREATE TABLE');
+        foreach (range(1, 7) as $id) {
+            $this->addField($id, 1, 'text ' . $id, $id === 7 ? self::UNREADABLE : null);
+        }
+        $before = $this->getRow(7, 1);
+        mkdir($this->directory . '/bin');
+        file_put_contents($this->directory . '/bin/console', sprintf(
+            '<?php require %s; %s::runConsole(%s);',
+            var_export(dirname((string)(new ReflectionClass(ClassLoader::class))->getFileName(), 2) . '/autoload.php', true),
+            '\\' . self::class,
+            var_export($this->directory, true)
+        ));
+
+        $workingDirectory = (string)getcwd();
+        chdir($this->directory);
+        try {
+            $exitCode = $this->runCommand(['--concurrency' => '2'], 2);
+        } finally {
+            chdir($workingDirectory);
+        }
+
+        self::assertSame(1, $exitCode, $this->output);
+        self::assertSame($before, $this->getRow(7, 1));
+        self::assertSame(
+            ['text 1', 'text 2', 'text 3', 'text 4', 'text 5', 'text 6'],
+            array_map([$this, 'getText'], $this->getFields())
+        );
+        self::assertStringContainsString('1 field(s) could not be converted', $this->output);
+        self::assertStringContainsString('- Field "body" (#7) of content item #1007, version 1, language eng-GB: ', $this->output);
+
+        self::assertSame([], preg_grep('/^Converted ezxmltext field /', $this->notes), 'Only sub-processes convert');
+        $converted = [];
+        foreach ((array)file($this->directory . '/sub-processes.log', FILE_IGNORE_NEW_LINES) as $line) {
+            if (preg_match('/^(\d+) Converted ezxmltext field #(\d+) /', (string)$line, $match) === 1) {
+                $converted[$match[1]][] = (int)$match[2];
+            }
+        }
+        sort($converted);
+        self::assertSame([[1, 2], [3, 4], [5, 6]], $converted, 'Each part in a process of its own, each field once');
+    }
+
+    /**
+     * The console of the sub-processes.
+     */
+    public static function runConsole(string $directory): void
+    {
+        libxml_use_internal_errors(true);
+        $logger = new class($directory . '/sub-processes.log') extends AbstractLogger {
+            public function __construct(private readonly string $file)
+            {
+            }
+
+            public function log($level, $message, array $context = []): void
+            {
+                file_put_contents($this->file, getmypid() . ' ' . $message . "\n", FILE_APPEND | LOCK_EX);
+            }
+        };
+        $command = new ConvertXmlTextToRichTextCommandSubProcess(
+            self::createStub(Repository::class),
+            new ContentModelGateway(self::connectToFile($directory)),
+            self::createConverter($logger),
+            $directory,
+            $logger
+        );
+        $command->setName('ezxmltext:convert-to-richtext-sub-process');
+        $application = new Application();
+        $application->addCommands([$command]);
+        $application->run();
+    }
+
+    private static function connectToFile(string $directory): Connection
+    {
+        return DriverManager::getConnection(['driver' => 'pdo_sqlite', 'path' => $directory . '/test.sqlite']);
+    }
+
     public function testFieldWithoutTextBecomesAnEmptyRichText(): void
     {
         $this->addField(1, 1, '', '');
@@ -223,22 +341,14 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
             $this->addField($id, 1, 'text ' . $id);
             $before[$id] = $this->getRow($id, 1);
         }
-        $real = $this->createConverter();
-        $converter = $this->createStub(RichText::class);
-        $converter->method('getErrors')->willReturn([]);
-        $converter->method('getCustomTagLog')->willReturn(['inline' => [], 'block' => []]);
-        $converter->method('convert')->willReturnCallback(
-            static fn (DOMDocument $document) => $document->textContent === 'text 4'
-                ? throw new Error('stopped')
-                : $real->convert($document)
-        );
-
+        $this->stopAfter = 'Converted ezxmltext field #3 to richtext';
         try {
-            $this->runCommand([], 2, $converter);
+            $this->runCommand([], 2);
             self::fail('The run was not stopped');
         } catch (Error $e) {
             self::assertSame('stopped', $e->getMessage());
         }
+        $this->stopAfter = null;
         self::assertSame(['text 1', 'text 2', 'text 3'], array_map([$this, 'getText'], $this->getFields()));
         self::assertSame([$before[4], $before[5]], [$this->getRow(4, 1), $this->getRow(5, 1)]);
 
@@ -375,23 +485,26 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
         );
     }
 
-    private function createConverter(): RichText
+    private static function createConverter(LoggerInterface $logger): RichText
     {
         $schema = dirname((string)(new ReflectionClass(Validator::class))->getFileName(), 4)
             . '/bundle/Resources/richtext/schemas/docbook/ezpublish.rng';
 
-        return new RichText(null, $this->createLogger(), new Validator([$schema]));
+        return new RichText(null, $logger, new Validator([$schema]));
     }
 
     private function createLogger(): AbstractLogger
     {
-        return new class($this->errors, $this->notes) extends AbstractLogger {
+        return new class($this->errors, $this->notes, $this->stopAfter) extends AbstractLogger {
             /**
              * @param string[] $errors
              * @param string[] $notes
              */
-            public function __construct(private array &$errors, private array &$notes)
-            {
+            public function __construct(
+                private array &$errors,
+                private array &$notes,
+                private readonly ?string $stopAfter
+            ) {
             }
 
             public function log($level, $message, array $context = []): void
@@ -400,6 +513,9 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
                     $this->errors[] = (string)$message;
                 } else {
                     $this->notes[] = (string)$message;
+                }
+                if ((string)$message === $this->stopAfter) {
+                    throw new Error('stopped');
                 }
             }
         };
@@ -417,7 +533,7 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
         $arguments = [
             $this->createStub(Repository::class),
             new ContentModelGateway($this->connection),
-            $converter ?? $this->createConverter(),
+            $converter ?? self::createConverter($this->createLogger()),
             $this->directory,
             $this->createLogger(),
         ];
