@@ -185,7 +185,8 @@ function show(Repository $repository, string $fieldType): void
         $repository->getLocationService()->loadLocation($target->mainLocationId)
     )->path;
     check((bool)preg_match('#<a href="[^"]*' . preg_quote($alias, '#') . '"[^>]*>another item</a>#', $page), "the other link leads to $alias");
-    check(substr_count($page, '[embedded: The target]') === 1, 'the embedded item is shown once');
+    // by the template of this test, or by the one of the Site API if site-legacy-bundle is installed
+    check(substr_count($page, 'The target') === 1, 'the embedded item is shown once');
 }
 
 /**

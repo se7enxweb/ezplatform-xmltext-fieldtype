@@ -108,7 +108,7 @@ jobs:
               run: tail -n 40 var/server.log; grep -h CRITICAL var/log/*.log | cut -c1-1200 | tail -5
 
     command-46:
-        name: 4.6, released, conversion command
+        name: 4.6, released
         runs-on: ubuntu-latest
         timeout-minutes: 40
         env:
@@ -147,7 +147,21 @@ jobs:
               run: |
                   mkdir -p public/build public/assets/ibexa/build
                   [ -f public/build/manifest.json ] || echo '{}' > public/build/manifest.json
+                  mkdir -p templates/xml_text_test
+                  cp ../package/tests/site/xml_text_test.yaml config/packages/
+                  cp ../package/tests/site/*.html.twig templates/xml_text_test/
+                  php bin/console cache:clear
                   php ../package/tests/site/create46.php
+            - name: Show an item embedded by its ID and by its location
+              working-directory: project
+              run: |
+                  nohup php -S 127.0.0.1:8080 -t public public/index.php > var/server.log 2>&1 &
+                  for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 2; done
+                  status=$(curl -s -o var/page.html -w '%{http_code}' "http://127.0.0.1:8080$(cat var/item-page)")
+                  echo "status $status"; head -c 3000 var/page.html
+                  shown=$(grep -o 'The target' var/page.html | wc -l); echo; echo "embedded items shown: $shown"
+                  [ "$status" = 200 ] && [ "$shown" = 2 ]
             - name: Convert
+              if: ${{ !cancelled() }}
               working-directory: project
               run: php bin/console ezxmltext:convert-to-richtext --concurrency=1 --no-interaction -v
