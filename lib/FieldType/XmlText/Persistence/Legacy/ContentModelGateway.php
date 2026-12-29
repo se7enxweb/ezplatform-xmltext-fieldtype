@@ -78,6 +78,18 @@ class ContentModelGateway
         return (int) $statement->fetchOne();
     }
 
+    public function getFieldDefinitionIdentifier(int $id): string
+    {
+        $query = $this->dbal->createQueryBuilder();
+        $query->select('a.identifier')
+            ->from(ContentTypeGateway::FIELD_DEFINITION_TABLE, 'a')
+            ->where($query->expr()->eq('a.id', ':id'))
+            ->setParameter('id', $id)
+            ->setMaxResults(1);
+
+        return (string) $query->executeQuery()->fetchOne();
+    }
+
     /**
      * @param string $fromFieldTypeIdentifier
      * @param string $toFieldTypeIdentifier

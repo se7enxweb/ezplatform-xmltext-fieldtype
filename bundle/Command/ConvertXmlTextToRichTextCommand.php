@@ -605,6 +605,26 @@ EOT
         }
     }
 
+    /**
+     * The converter knows the id of the field only. An editor needs the content item to find and correct it.
+     */
+    private function reportPlaceOfErrors(array $errors, array $row): void
+    {
+        if (empty($errors[LogLevel::ERROR])) {
+            return;
+        }
+
+        $this->logger->error(sprintf(
+            'Field "%s" (#%d) of content item #%d, version %d, language %s was converted with errors, see above.'
+            . ' Its content is kept. Open the content item, correct this field and publish it.',
+            $this->gateway->getFieldDefinitionIdentifier((int) $row['content_type_field_definition_id']),
+            $row['id'],
+            $row['contentobject_id'],
+            $row['version'],
+            $row['language_code']
+        ));
+    }
+
     protected function convertFields($dryRun, $contentId, $checkDuplicateIds, $checkIdValues, $offset, $limit)
     {
         $statement = $this->gateway->getFieldRows(['ezxmltext', 'ibexa_richtext'], $contentId, $offset, $limit);
@@ -630,6 +650,7 @@ EOT
             }
             $converted = $this->converter->convert($xmlDoc, $checkDuplicateIds, $checkIdValues, $row['id']);
             $this->dumpOnErrors($this->converter->getErrors(), $row['data_text'], $row['contentobject_id'], $row['id'], $row['version'], $row['language_code']);
+            $this->reportPlaceOfErrors($this->converter->getErrors(), $row);
 
             $this->updateFieldRow($dryRun, $row['id'], $row['version'], $converted);
 
