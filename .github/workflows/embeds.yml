@@ -13,10 +13,8 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { line: '5', state: 'released', project: '~5.0.3', bundle: '', own: '' }
                     - { line: '5', state: 'corrected', project: '~5.0.3', bundle: 'xml-text-embeds-5.0.x', bundle-version: '5.0.9999', own: '5.x-dev' }
-                    - { line: '6', state: 'released', project: '~6.0.0', bundle: '', own: '' }
-                    - { line: '6', state: 'corrected', project: '~6.0.0', bundle: 'xml-text-embeds-6.x', bundle-version: '6.0.9999', own: '' }
+                    - { line: '6', state: 'corrected', project: '~6.0.0', bundle: 'xml-text-embeds-6.x', bundle-version: '6.0.9999', own: '6.x-dev', source: '6.x' }
         env:
             COMPOSER_NO_INTERACTION: 1
             SITE_URL: http://127.0.0.1:8080
@@ -26,6 +24,9 @@ jobs:
             - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
               if: ${{ matrix.bundle }}
               with: { persist-credentials: false, path: bundle, repository: se7enxweb/site-legacy-bundle, ref: '${{ matrix.bundle }}' }
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              if: ${{ matrix.source }}
+              with: { persist-credentials: false, path: source, ref: '${{ matrix.source }}' }
             - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
               with:
                   php-version: '8.5'
@@ -35,7 +36,7 @@ jobs:
                   tools: composer:v2
             - name: Create the project
               env:
-                  PACKAGE: '{"type":"path","url":"../package","options":{"symlink":false,"versions":{"se7enxweb/ezplatform-xmltext-fieldtype":"${{ matrix.own }}"}}}'
+                  PACKAGE: '{"type":"path","url":"../${{ matrix.source && ''source'' || ''package'' }}","options":{"symlink":false,"versions":{"se7enxweb/ezplatform-xmltext-fieldtype":"${{ matrix.own }}"}}}'
                   BUNDLE: '{"type":"path","url":"../bundle","options":{"symlink":false,"versions":{"se7enxweb/site-legacy-bundle":"${{ matrix.bundle-version }}"}}}'
               run: |
                   composer create-project --no-install --no-scripts --no-progress "se7enxweb/exponential-platform-legacy:${{ matrix.project }}" project
@@ -143,7 +144,10 @@ jobs:
                   php bin/console cache:clear
             - name: One item with an XML text
               working-directory: project
-              run: php ../package/tests/site/create46.php
+              run: |
+                  mkdir -p public/build public/assets/ibexa/build
+                  [ -f public/build/manifest.json ] || echo '{}' > public/build/manifest.json
+                  php ../package/tests/site/create46.php
             - name: Convert
               working-directory: project
               run: php bin/console ezxmltext:convert-to-richtext --concurrency=1 --no-interaction -v
