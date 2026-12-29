@@ -1,0 +1,18 @@
+# Templates without a page around them, for xml_text.php
+ibexa:
+    system:
+        default:
+            content_view:
+                full:
+                    xml_text_test:
+                        template: 'xml_text_test/full.html.twig'
+                        match:
+                            Identifier\ContentType: [xml_text_test]
+                embed:
+                    xml_text_test:
+                        template: 'xml_text_test/embed.html.twig'
+                        match:
+                            Identifier\ContentType: [xml_text_test]
+
+webpack_encore:
+    strict_mode: false
