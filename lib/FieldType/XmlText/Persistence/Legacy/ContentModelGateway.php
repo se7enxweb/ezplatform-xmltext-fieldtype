@@ -6,8 +6,13 @@
  */
 namespace eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\FetchMode;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Query\QueryBuilder;
+use Ibexa\Core\Persistence\Legacy\Content\Gateway as ContentGateway;
+use Ibexa\Core\Persistence\Legacy\Content\Type\Gateway as ContentTypeGateway;
+use Ibexa\Core\Persistence\Legacy\SharedDatabase\ExponentialDatabase;
 
 class ContentModelGateway
 {
@@ -21,23 +26,31 @@ class ContentModelGateway
         $this->dbal = $dbal;
     }
 
+    /**
+     * An earlier core cannot use a database with the table names of Exponential.
+     */
+    public function isDatabaseOfExponential(): bool
+    {
+        return class_exists(ExponentialDatabase::class) && ExponentialDatabase::isUsedBy($this->dbal);
+    }
+
     public function getContentTypeIds($contentTypeIdentifiers)
     {
         $query = $this->dbal->createQueryBuilder();
 
         $query->select('c.identifier, c.id')
-            ->from('ezcontentclass', 'c')
+            ->from(ContentTypeGateway::CONTENT_TYPE_TABLE, 'c')
             ->where(
                 $query->expr()->in(
                     'c.identifier',
                     ':contentTypeIdentifiers'
                 )
             )
-            ->setParameter(':contentTypeIdentifiers', $contentTypeIdentifiers, Connection::PARAM_STR_ARRAY);
+            ->setParameter('contentTypeIdentifiers', $contentTypeIdentifiers, ArrayParameterType::STRING);
 
-        $statement = $query->execute();
+        $statement = $query->executeQuery();
 
-        $columns = $statement->fetchAll(FetchMode::ASSOCIATIVE);
+        $columns = $statement->fetchAllAssociative();
         $result = [];
         foreach ($columns as $column) {
             $result[$column['identifier']] = $column['id'];
@@ -54,17 +67,29 @@ class ContentModelGateway
     {
         $query = $this->dbal->createQueryBuilder();
         $query->select('count(a.id)')
-            ->from('ezcontentclass_attribute', 'a')
+            ->from(ContentTypeGateway::FIELD_DEFINITION_TABLE, 'a')
             ->where(
                 $query->expr()->eq(
                     'a.data_type_string',
                     ':datatypestring'
                 )
             )
-            ->setParameter(':datatypestring', $fieldTypeIdentifier);
-        $statement = $query->execute();
+            ->setParameter('datatypestring', $fieldTypeIdentifier);
+        $statement = $query->executeQuery();
 
-        return (int) $statement->fetchColumn();
+        return (int) $statement->fetchOne();
+    }
+
+    public function getFieldDefinitionIdentifier(int $id): string
+    {
+        $query = $this->dbal->createQueryBuilder();
+        $query->select('a.identifier')
+            ->from(ContentTypeGateway::FIELD_DEFINITION_TABLE, 'a')
+            ->where($query->expr()->eq('a.id', ':id'))
+            ->setParameter('id', $id)
+            ->setMaxResults(1);
+
+        return (string) $query->executeQuery()->fetchOne();
     }
 
     /**
@@ -75,7 +100,7 @@ class ContentModelGateway
     public function getContentTypeFieldTypeUpdateQuery($fromFieldTypeIdentifier, $toFieldTypeIdentifier)
     {
         $updateQuery = $this->dbal->createQueryBuilder();
-        $updateQuery->update('ezcontentclass_attribute')
+        $updateQuery->update(ContentTypeGateway::FIELD_DEFINITION_TABLE)
             ->set('data_type_string', ':newdatatypestring')
             // was tagPreset in ezxmltext, unused in RichText
             ->set('data_text2', ':datatext2')
@@ -86,9 +111,9 @@ class ContentModelGateway
                 )
             )
             ->setParameters([
-                ':olddatatypestring' => $fromFieldTypeIdentifier,
-                ':newdatatypestring' => $toFieldTypeIdentifier,
-                ':datatext2' => null,
+                'olddatatypestring' => $fromFieldTypeIdentifier,
+                'newdatatypestring' => $toFieldTypeIdentifier,
+                'datatext2' => null,
             ]);
 
         return $updateQuery;
@@ -107,11 +132,11 @@ class ContentModelGateway
 
         $query = $this->dbal->createQueryBuilder();
         $query->select('count(a.id)')
-            ->from('ezcontentobject_attribute', 'a')
+            ->from(ContentGateway::CONTENT_FIELD_TABLE, 'a')
             ->where(
                 $query->expr()->in(
                     'a.data_type_string',
-                    $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
+                    $query->createNamedParameter($datatypes, ArrayParameterType::STRING)
                 )
             );
 
@@ -122,12 +147,12 @@ class ContentModelGateway
                     ':contentid'
                 )
             )
-            ->setParameter(':contentid', $contentId);
+            ->setParameter('contentid', $contentId);
         }
 
-        $statement = $query->execute();
+        $statement = $query->executeQuery();
 
-        return (int) $statement->fetchColumn();
+        return (int) $statement->fetchOne();
     }
 
     /**
@@ -148,14 +173,15 @@ class ContentModelGateway
 
         $query = $this->dbal->createQueryBuilder();
         $query->select('a.*')
-            ->from('ezcontentobject_attribute', 'a')
+            ->from(ContentGateway::CONTENT_FIELD_TABLE, 'a')
             ->where(
                 $query->expr()->in(
                     'a.data_type_string',
-                    $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
+                    $query->createNamedParameter($datatypes, ArrayParameterType::STRING)
                 )
             )
-            ->orderBy('a.id');
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
 
         if ($contentId === null) {
             $query->setFirstResult($offset)
@@ -167,10 +193,60 @@ class ContentModelGateway
                     ':contentid'
                 )
             )
-            ->setParameter(':contentid', $contentId);
+            ->setParameter('contentid', $contentId);
         }
 
-        return $query->execute();
+        return $query->executeQuery();
+    }
+
+    /**
+     * The position of the last field in the next batch, or null when there are no more fields.
+     *
+     * A position is the id and the version of a field: versions of a content item share the ids of their fields.
+     *
+     * @return int[]|null
+     */
+    public function getEndOfBatch(string $datatype, int $afterId, int $afterVersion, int $size): ?array
+    {
+        $rows = $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.id, a.version')
+            ->setMaxResults($size)
+            ->executeQuery()
+            ->fetchAllNumeric();
+
+        return $rows === [] ? null : array_map('intval', end($rows));
+    }
+
+    /**
+     * The fields after the first position, up to and including the second one.
+     */
+    public function getFieldRowsBetween(
+        string $datatype,
+        int $afterId,
+        int $afterVersion,
+        int $lastId,
+        int $lastVersion
+    ): array {
+        return $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.*')
+            ->andWhere('a.id < :lastId OR (a.id = :lastId AND a.version <= :lastVersion)')
+            ->setParameter('lastId', $lastId, ParameterType::INTEGER)
+            ->setParameter('lastVersion', $lastVersion, ParameterType::INTEGER)
+            ->executeQuery()
+            ->fetchAllAssociative();
+    }
+
+    private function createFieldsAfterQuery(string $datatype, int $afterId, int $afterVersion): QueryBuilder
+    {
+        return $this->dbal->createQueryBuilder()
+            ->from(ContentGateway::CONTENT_FIELD_TABLE, 'a')
+            ->where('a.data_type_string = :datatype')
+            ->andWhere('a.id > :afterId OR (a.id = :afterId AND a.version > :afterVersion)')
+            ->setParameter('datatype', $datatype)
+            ->setParameter('afterId', $afterId, ParameterType::INTEGER)
+            ->setParameter('afterVersion', $afterVersion, ParameterType::INTEGER)
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
     }
 
     /**
@@ -182,7 +258,7 @@ class ContentModelGateway
     public function getUpdateFieldRowQuery($id, $version, $datatext)
     {
         $updateQuery = $this->dbal->createQueryBuilder();
-        $updateQuery->update('ezcontentobject_attribute')
+        $updateQuery->update(ContentGateway::CONTENT_FIELD_TABLE)
             ->set('data_type_string', ':datatypestring')
             ->set('data_text', ':datatext')
             ->where(
@@ -198,10 +274,10 @@ class ContentModelGateway
                 )
             )
             ->setParameters([
-                ':datatypestring' => 'ezrichtext',
-                ':datatext' => $datatext,
-                ':id' => $id,
-                ':version' => $version,
+                'datatypestring' => 'ibexa_richtext',
+                'datatext' => $datatext,
+                'id' => $id,
+                'version' => $version,
             ]);
 
         return $updateQuery;
@@ -211,7 +287,7 @@ class ContentModelGateway
     {
         $query = $this->dbal->createQueryBuilder();
         $query->select('count(a.id)')
-            ->from('ezcontentobject_attribute', 'a')
+            ->from(ContentGateway::CONTENT_FIELD_TABLE, 'a')
             ->where(
                 $query->expr()->eq(
                     'a.data_type_string',
@@ -242,14 +318,14 @@ class ContentModelGateway
                     ':language'
                 )
             )
-            ->setParameter(':datatypestring', 'ezxmltext')
-            ->setParameter(':objectid', $objectId)
-            ->setParameter(':attributeid', $attributeId)
-            ->setParameter(':version', $version)
-            ->setParameter(':language', $language);
+            ->setParameter('datatypestring', 'ezxmltext')
+            ->setParameter('objectid', $objectId)
+            ->setParameter('attributeid', $attributeId)
+            ->setParameter('version', $version)
+            ->setParameter('language', $language);
 
-        $statement = $query->execute();
-        $count = (int)$statement->fetchColumn();
+        $statement = $query->executeQuery();
+        $count = (int)$statement->fetchOne();
 
         return $count === 1;
     }
@@ -257,7 +333,7 @@ class ContentModelGateway
     public function updateContentObjectAttribute($xml, $objectId, $attributeId, $version, $language)
     {
         $updateQuery = $this->dbal->createQueryBuilder();
-        $updateQuery->update('ezcontentobject_attribute')
+        $updateQuery->update(ContentGateway::CONTENT_FIELD_TABLE)
             ->set('data_text', ':newxml')
             ->where(
                 $updateQuery->expr()->eq(
@@ -289,12 +365,12 @@ class ContentModelGateway
                     ':language'
                 )
             )
-            ->setParameter(':newxml', $xml)
-            ->setParameter(':datatypestring', 'ezxmltext')
-            ->setParameter(':objectid', $objectId)
-            ->setParameter(':attributeid', $attributeId)
-            ->setParameter(':version', $version)
-            ->setParameter(':language', $language);
-        $updateQuery->execute();
+            ->setParameter('newxml', $xml)
+            ->setParameter('datatypestring', 'ezxmltext')
+            ->setParameter('objectid', $objectId)
+            ->setParameter('attributeid', $attributeId)
+            ->setParameter('version', $version)
+            ->setParameter('language', $language);
+        $updateQuery->executeStatement();
     }
 }
