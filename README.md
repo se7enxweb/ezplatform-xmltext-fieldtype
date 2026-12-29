@@ -22,7 +22,8 @@ And lastly enable the bundle by adding `new EzSystems\EzPlatformXmlTextFieldType
 
 ----
 
-_Once you have migrated your content you can remove the bundle from both `app/AppKernel.php` and `composer.json`._
+_Once you have migrated your content you can remove the bundle from both `app/AppKernel.php` and `composer.json`. Do so
+only when no field is left in the old format, see [Fields that were not converted](#fields-that-were-not-converted)._
 
 
 ## Migrating from XmlText to RichText
@@ -54,3 +55,50 @@ It contains, in a JSON structure, the `original` (ezxmltext) value, and the `con
 written to the database.
 
 Once you are ready to convert, drop `-v` and `--dry-run`.
+
+### Fields that were not converted
+
+The command does not change a field when it cannot read the stored XML or when the conversion has no complete result. At
+the end it lists these fields with the reason, and its exit code is 1:
+
+```
+1 field(s) could not be converted and are unchanged:
+- Field "body" (#745) of content item #52, version 3, language eng-GB: Unable to parse ezxmltext. Invalid XML format
+```
+
+The content type is converted at that point, while these fields still have the old format. Until they are converted, the
+page and the editor show them empty or without formatting. Therefore:
+
+- Do not edit these fields in the editor: publishing would store what the editor shows.
+- Do not remove this package: without it, the content items with such a field cannot be loaded at all.
+
+Correct the XML of each field in the database, in the column `data_text` of the table `ezcontentobject_attribute`, in the row
+with this id and version. With `--export-dir` the command also writes the stored text of each of these fields to a file.
+These files hold content: use a private directory, not one that a web server delivers.
+Then run the command again. It converts only the fields that are left. You can also stop the command at any time and run
+it again: each field is either converted or unchanged.
+
+This shows how many fields are left, without converting anything:
+
+```
+php bin/console ezxmltext:convert-to-richtext --count
+```
+
+Older versions and drafts count too. Remove the package only when the number is 0.
+
+### Fields to correct after the conversion
+
+Some content is allowed in XmlText but not in RichText, for example a whole paragraph inside of an inline custom tag.
+The command keeps such content and stores it, but the result does not fit the RichText schema. It then logs what does not
+fit, followed by the place of the field:
+
+```
+Field "body" (#745) of content item #52, version 3, language eng-GB was converted with errors, see above. Its content is kept. Open the content item, correct this field and publish it.
+```
+
+Open each of these content items, correct the field and publish it.
+
+Up to v1.8.11 the command dropped text in two cases: text inside of elements, after comments and in further CDATA sections
+of a `literal` with `class="html"`, and the content of an inline custom tag that has no text of its own, for example when
+all of it is bold. Only content that was converted with such a version is affected. To convert it again you need the
+original XML, so keep a backup of the database from before the conversion.

@@ -130,11 +130,8 @@ class Type extends FieldType
      */
     public function isEmptyValue(SPIValue $value)
     {
-        if ($value->xml === null) {
-            return true;
-        }
-
-        return !$value->xml->documentElement->hasChildNodes();
+        // A document that could not be read has no element
+        return $value->xml === null || $value->xml->documentElement === null || !$value->xml->documentElement->hasChildNodes();
     }
 
     /**
