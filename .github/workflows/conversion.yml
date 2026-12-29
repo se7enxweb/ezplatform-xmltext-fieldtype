@@ -67,3 +67,20 @@ jobs:
               if: ${{ !cancelled() }}
               working-directory: project
               run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/CompleteTextTest.php
+
+            - name: Fields that cannot be read
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/UnreadableFieldTest.php
+
+            - name: The command on SQLite
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/Command/ConvertXmlTextToRichTextCommandTest.php
+
+            - name: The command on PostgreSQL
+              if: ${{ !cancelled() }}
+              working-directory: project
+              env:
+                  DATABASE_URL: pgsql://postgres:root@127.0.0.1:35432/testdb?serverVersion=17
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/Command/ConvertXmlTextToRichTextCommandTest.php
