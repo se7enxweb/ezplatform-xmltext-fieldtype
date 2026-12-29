@@ -3,7 +3,16 @@
 // Runs in the classic kernel; the restore follows its module content/restore
 $id = (int)getenv( 'IMAGE_TEST_ID' );
 $action = getenv( 'IMAGE_TEST_ACTION' );
-eZUser::setCurrentlyLoggedInUser( eZUser::fetchByName( 'admin' ), eZUser::fetchByName( 'admin' )->attribute( 'contentobject_id' ) );
+// As every script of the kernel: this loads the active extensions, among them the names of the tables of line 5
+$script = eZScript::instance( array( 'use-session' => false, 'use-modules' => true, 'use-extensions' => true ) );
+$script->startup();
+$script->initialize();
+$user = eZUser::fetch( 14 );
+if ( !$user instanceof eZUser )
+{
+    throw new RuntimeException( 'No user 14 in ' . get_class( eZDB::instance() ) . ', extensions: ' . implode( ' ', eZExtension::activeExtensions() ) );
+}
+eZUser::setCurrentlyLoggedInUser( $user, 14 );
 $object = eZContentObject::fetch( $id );
 if ( !$object instanceof eZContentObject )
 {

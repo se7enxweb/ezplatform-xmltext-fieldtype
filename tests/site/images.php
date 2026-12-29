@@ -53,7 +53,7 @@ $getAddresses = static function (int $id) use ($contents): array {
 $classic = static function (string $action, int $id): void {
     putenv("IMAGE_TEST_ACTION=$action");
     putenv("IMAGE_TEST_ID=$id");
-    passthru(escapeshellarg(PHP_BINARY) . ' bin/console ezpublish:legacy:script image_test.php 2>&1', $code);
+    passthru('bash -c ' . escapeshellarg(PHP_BINARY . ' bin/console ezpublish:legacy:script image_test.php 2>&1 | grep -v "DEBUG\|^ .* at /"; exit ${PIPESTATUS[0]}'), $code);
     if ($code !== 0) {
         throw new RuntimeException("The classic kernel ends with $code");
     }
