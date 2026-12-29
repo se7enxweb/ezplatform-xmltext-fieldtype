@@ -86,6 +86,13 @@ php bin/console ezxmltext:convert-to-richtext --count
 
 Older versions and drafts count too. Remove the package only when the number is 0.
 
+Earlier versions of the command did not leave such fields unchanged. If the log of your conversion contains the message
+"Unable to parse ezxmltext. Invalid XML format" (level "info"), then the field named in the next line, "Converted
+ezxmltext field #…", was not converted from its own content but got the text of the field converted before it. The
+conversion overwrote its old content, so only a backup from before the conversion can bring it back. This can only be seen
+if messages of level "info" were kept, and if several sub-processes wrote into one log, the next line can belong to
+another process.
+
 ### Fields to correct after the conversion
 
 Some content is allowed in XmlText but not in RichText, for example a whole paragraph inside of an inline custom tag.
