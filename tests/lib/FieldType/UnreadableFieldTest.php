@@ -207,9 +207,13 @@ final class UnreadableFieldTest extends TestCase
         $fieldTypeService = $this->createStub(FieldTypeService::class);
         $fieldTypeService->method('getFieldType')->willReturn(new FieldType(new Type()));
 
-        return Forms::createFormFactoryBuilder()
+        // The edit form of the content sets the value after the field was created
+        $form = Forms::createFormFactoryBuilder()
             ->addType(new FormType($fieldTypeService))
             ->getFormFactory()
-            ->create(FormType::class, $value, ['label' => 'Body']);
+            ->create(FormType::class, null, ['label' => 'Body']);
+        $form->setData($value);
+
+        return $form;
     }
 }
