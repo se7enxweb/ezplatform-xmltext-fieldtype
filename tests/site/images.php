@@ -63,9 +63,11 @@ $struct = $types->newContentTypeCreateStruct(TYPE);
 $struct->mainLanguageCode = 'eng-GB';
 $struct->names = ['eng-GB' => 'Image test'];
 $struct->nameSchema = '<title>';
+$position = 0;
 foreach (['title' => 'ibexa_string', 'image' => 'ibexa_image'] as $identifier => $fieldType) {
     $definition = $types->newFieldDefinitionCreateStruct($identifier, $fieldType);
     $definition->names = ['eng-GB' => ucfirst($identifier)];
+    $definition->position = ++$position;
     $struct->addFieldDefinition($definition);
 }
 $types->publishContentTypeDraft($types->createContentType($struct, [$types->loadContentTypeGroupByIdentifier('Content')]));
@@ -97,7 +99,8 @@ $goes = static function (?string $resized, string $when) use ($check, $onDisk, $
     }
 };
 
-try {
+$cases = [
+static function () use ($create, $getAddresses, $check, $onDisk, $classic, $goes): void {
     echo "--- one of two versions is removed\n";
     $id = $create('versions');
     [$original, $resized] = $getAddresses($id);
@@ -106,7 +109,8 @@ try {
     $check($onDisk($original), 'the original stays');
     $check($onDisk($resized), 'the resized image stays, version 2 uses it');
     $check($onDisk($getAddresses($id)[1]), 'the page leads to an existing resized image');
-
+},
+static function () use ($create, $getAddresses, $check, $onDisk, $classic, $goes): void {
     echo "--- the item is removed\n";
     $id = $create('removed');
     [$original, $resized] = $getAddresses($id);
@@ -114,7 +118,8 @@ try {
     $classic('remove', $id);
     $check($original !== null && !$onDisk($original), 'the original is deleted');
     $goes($resized, 'item removed');
-
+},
+static function () use ($create, $getAddresses, $check, $onDisk, $classic, $goes): void {
     echo "--- the item goes to the trash and comes back\n";
     $id = $create('trashed');
     [$original, $resized] = $getAddresses($id);
@@ -126,9 +131,15 @@ try {
     [$original, $resized] = $getAddresses($id);
     $check($onDisk($original), 'the restored original exists');
     $check($onDisk($resized), 'the page of the restored item leads to an existing resized image');
-} catch (Throwable $e) {
-    echo 'FAIL: ', get_class($e), ': ', $e->getMessage(), "\n", $e->getTraceAsString(), "\n";
-    ++$failures;
+},
+];
+foreach ($cases as $case) {
+    try {
+        $case();
+    } catch (Throwable $e) {
+        echo 'FAIL: ', get_class($e), ': ', $e->getMessage(), "\n", $e->getTraceAsString(), "\n";
+        ++$failures;
+    }
 }
 echo $failures === 0 ? "PASS\n" : "$failures failures\n";
 exit($failures === 0 ? 0 : 1);

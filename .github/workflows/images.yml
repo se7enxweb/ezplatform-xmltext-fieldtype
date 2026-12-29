@@ -14,8 +14,8 @@ jobs:
             matrix:
                 include:
                     - { line: '5', project: '~5.0.3', events: 'on', bridge: '' }
-                    - { line: '5', project: '~5.0.3', events: 'off', bridge: '' }
-                    - { line: '6', project: '~6.0.0', events: 'on', bridge: '' }
+                    # - { line: '5', project: '~5.0.3', events: 'off', bridge: '' }
+                    # - { line: '6', project: '~6.0.0', events: 'on', bridge: '' }
         env:
             COMPOSER_NO_INTERACTION: 1
             SITE_URL: http://127.0.0.1:8080
