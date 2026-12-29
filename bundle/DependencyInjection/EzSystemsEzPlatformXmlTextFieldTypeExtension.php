@@ -30,7 +30,7 @@ class EzSystemsEzPlatformXmlTextFieldTypeExtension extends Extension implements 
      *
      * @api
      */
-    public function load(array $configs, ContainerBuilder $container)
+    public function load(array $configs, ContainerBuilder $container): void
     {
         // Load core configuration
         $loader = new Loader\YamlFileLoader(
@@ -58,7 +58,7 @@ class EzSystemsEzPlatformXmlTextFieldTypeExtension extends Extension implements 
      *
      * @param \Symfony\Component\DependencyInjection\ContainerBuilder $container
      */
-    public function prepend(ContainerBuilder $container)
+    public function prepend(ContainerBuilder $container): void
     {
         // Field type's Content field and ContentType field definition templates
         $configFile = __DIR__ . '/../Resources/config/ezpublish.yml';

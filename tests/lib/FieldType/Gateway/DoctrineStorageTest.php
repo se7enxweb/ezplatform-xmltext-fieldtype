@@ -201,7 +201,9 @@ class DoctrineStorageTest extends TestCase
     ) {
         $versionInfo = new VersionInfo();
         $field = new Field(['value' => new FieldValue(['data' => $inputXML])]);
-        $doctrineStorage = $this->getPartlyMockedDoctrineStorage(['getUrlIdMap', 'getObjectId', 'insertUrl', 'linkUrl']);
+        $doctrineStorage = $this->getPartlyMockedDoctrineStorage(['getUrlIdMap', 'getObjectId', 'insertUrl', 'linkUrl', 'getLinkedUrlIds', 'removeLinks']);
+
+        $doctrineStorage->method('getLinkedUrlIds')->willReturn([]);
 
         $methodMap = [
             'getUrlIdMap' => $getLinksIdData,
@@ -248,34 +250,6 @@ class DoctrineStorageTest extends TestCase
                 [[], []],
                 [],
             ],
-            [
-                '<?xml version="1.0" encoding="utf-8"?>
-<section xmlns:image="http://ez.no/namespaces/ezpublish3/image/" xmlns:xhtml="http://ez.no/namespaces/ezpublish3/xhtml/" xmlns:custom="http://ez.no/namespaces/ezpublish3/custom/"><paragraph>This is an <link object_remote_id="34oi5ne5tj5iojte8oj58otehj5tjheo8">object link</link>.</paragraph></section>
-',
-                [[], []],
-                [['34oi5ne5tj5iojte8oj58otehj5tjheo8'], []],
-                [],
-            ],
-
-            // EMBED
-            [
-                '<?xml version="1.0" encoding="utf-8"?>
-<section xmlns:image="http://ez.no/namespaces/ezpublish3/image/" xmlns:xhtml="http://ez.no/namespaces/ezpublish3/xhtml/" xmlns:custom="http://ez.no/namespaces/ezpublish3/custom/"><paragraph>This is an <embed object_remote_id="34oi5ne5tj5iojte8oj58otehj5tjheo8">object link</embed>.</paragraph></section>
-',
-                [[], []],
-                [['34oi5ne5tj5iojte8oj58otehj5tjheo8'], []],
-                [],
-            ],
-
-            // EMBED-INLINE
-            [
-                '<?xml version="1.0" encoding="utf-8"?>
-<section xmlns:image="http://ez.no/namespaces/ezpublish3/image/" xmlns:xhtml="http://ez.no/namespaces/ezpublish3/xhtml/" xmlns:custom="http://ez.no/namespaces/ezpublish3/custom/"><paragraph>This is an <embed-inline object_remote_id="34oi5ne5tj5iojte8oj58otehj5tjheo8">object link</embed-inline>.</paragraph></section>
-',
-                [[], []],
-                [['34oi5ne5tj5iojte8oj58otehj5tjheo8'], []],
-                [],
-            ],
         ];
     }
 
@@ -292,7 +266,9 @@ class DoctrineStorageTest extends TestCase
 
         $versionInfo = new VersionInfo();
         $field = new Field(['value' => new FieldValue(['data' => $inputXML])]);
-        $doctrineStorage = $this->getPartlyMockedDoctrineStorage(['getUrlIdMap', 'getObjectId', 'insertUrl']);
+        $doctrineStorage = $this->getPartlyMockedDoctrineStorage(['getUrlIdMap', 'getObjectId', 'insertUrl', 'getLinkedUrlIds', 'removeLinks']);
+
+        $doctrineStorage->method('getLinkedUrlIds')->willReturn([]);
 
         $methodMap = [
             'getUrlIdMap' => $getLinksIdData,
@@ -379,5 +355,78 @@ class DoctrineStorageTest extends TestCase
 
         $doctrineStorage->getFieldData($field);
         $this->assertEquals($expectedResultXML, $field->value->data);
+    }
+
+    /**
+     * 1. Elements in the stored text
+     * 2. Content IDs by remote ID
+     * 3. Location IDs by remote ID
+     * 4. Elements in the text that is read.
+     *
+     * @return array
+     */
+    public function providerForTestGetFieldDataWithRemoteIds()
+    {
+        return [
+            'embed' => ['<embed object_remote_id="a1" view="embed" align="left"/>', ['a1' => 55], null, '<embed view="embed" align="left" object_id="55"/>'],
+            'embed-inline' => ['<embed-inline object_remote_id="a1"/>', ['a1' => 55], null, '<embed-inline object_id="55"/>'],
+            'embed of a location' => ['<embed node_remote_id="n1"/>', null, ['n1' => 57], '<embed node_id="57"/>'],
+            'link to content' => ['<link object_remote_id="a1">text</link>', ['a1' => 55], null, '<link object_id="55">text</link>'],
+            'link to a location' => ['<link node_remote_id="n1" target="_blank">text</link>', null, ['n1' => 57], '<link target="_blank" node_id="57">text</link>'],
+            'several' => [
+                '<embed object_remote_id="a1"/><link object_remote_id="a1">text</link><link node_remote_id="n1">text</link>',
+                ['a1' => 55],
+                ['n1' => 57],
+                '<embed object_id="55"/><link object_id="55">text</link><link node_id="57">text</link>',
+            ],
+            'remote ID of digits only' => ['<embed object_remote_id="123"/>', ['123' => 55], null, '<embed object_id="55"/>'],
+            'unknown content' => ['<embed object_remote_id="a2"/>', [], null, '<embed object_remote_id="a2"/>'],
+            'unknown location' => ['<link node_remote_id="n2">text</link>', null, [], '<link node_remote_id="n2">text</link>'],
+            'local ID is there' => ['<embed object_id="55" object_remote_id="a1"/>', null, null, '<embed object_id="55" object_remote_id="a1"/>'],
+        ];
+    }
+
+    /**
+     * @dataProvider providerForTestGetFieldDataWithRemoteIds
+     */
+    public function testGetFieldDataWithRemoteIds($stored, $contentIds, $locationIds, $expected)
+    {
+        $xml = '<?xml version="1.0" encoding="utf-8"?>' . "\n<section><paragraph>%s</paragraph></section>\n";
+        $field = new Field(['value' => new FieldValue(['data' => sprintf($xml, $stored)])]);
+        $doctrineStorage = $this->getPartlyMockedDoctrineStorage(['getObjectId', 'getNodeId']);
+        $doctrineStorage->expects($contentIds === null ? $this->never() : $this->once())
+            ->method('getObjectId')->willReturn($contentIds ?? []);
+        $doctrineStorage->expects($locationIds === null ? $this->never() : $this->once())
+            ->method('getNodeId')->willReturn($locationIds ?? []);
+
+        $doctrineStorage->getFieldData($field);
+        $this->assertSame(sprintf($xml, $expected), $field->value->data);
+    }
+
+    /**
+     * @dataProvider providerForTestStoreFieldDataWithUnknownRemoteId
+     */
+    public function testStoreFieldDataWithUnknownRemoteId($element)
+    {
+        $xml = '<?xml version="1.0" encoding="utf-8"?>' . "\n<section><paragraph>$element</paragraph></section>\n";
+        $field = new Field(['value' => new FieldValue(['data' => $xml])]);
+        $doctrineStorage = $this->getPartlyMockedDoctrineStorage(['getUrlIdMap', 'getObjectId', 'removeLinks']);
+        $doctrineStorage->method('getUrlIdMap')->willReturn([]);
+        $doctrineStorage->expects($this->once())->method('getObjectId')->with(['a2'])->willReturn([]);
+
+        $doctrineStorage->storeFieldData(new VersionInfo(), $field);
+        $this->assertSame($xml, $field->value->data);
+    }
+
+    /**
+     * @return array
+     */
+    public function providerForTestStoreFieldDataWithUnknownRemoteId()
+    {
+        return [
+            ['<link object_remote_id="a2">text</link>'],
+            ['<embed object_remote_id="a2"/>'],
+            ['<embed-inline object_remote_id="a2"/>'],
+        ];
     }
 }

@@ -11,14 +11,14 @@
 namespace eZ\Publish\Core\REST\Common\FieldTypeProcessor;
 
 use eZ\Publish\Core\FieldType\XmlText\Type;
-use EzSystems\EzPlatformRest\FieldTypeProcessor;
+use Ibexa\Contracts\Rest\FieldTypeProcessor;
 
 class XmlTextProcessor extends FieldTypeProcessor
 {
     /**
      * {@inheritdoc}
      */
-    public function preProcessFieldSettingsHash($incomingSettingsHash)
+    public function preProcessFieldSettingsHash(mixed $incomingSettingsHash): mixed
     {
         if (isset($incomingSettingsHash['tagPreset'])) {
             switch ($incomingSettingsHash['tagPreset']) {
@@ -36,7 +36,7 @@ class XmlTextProcessor extends FieldTypeProcessor
     /**
      * {@inheritdoc}
      */
-    public function postProcessFieldSettingsHash($outgoingSettingsHash)
+    public function postProcessFieldSettingsHash(mixed $outgoingSettingsHash): mixed
     {
         if (isset($outgoingSettingsHash['tagPreset'])) {
             switch ($outgoingSettingsHash['tagPreset']) {

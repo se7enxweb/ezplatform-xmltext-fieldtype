@@ -11,7 +11,7 @@
 namespace eZ\Publish\Core\FieldType\XmlText;
 
 use DOMDocument;
-use Ibexa\Contracts\Core\Repository\Values\Content\Relation;
+use Ibexa\Contracts\Core\Repository\Values\Content\RelationType;
 use Ibexa\Contracts\Core\Repository\Values\ContentType\FieldDefinition;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
 use Ibexa\Core\FieldType\FieldType;
@@ -126,11 +126,8 @@ class Type extends FieldType
      */
     public function isEmptyValue(SPIValue $value)
     {
-        if ($value->xml === null) {
-            return true;
-        }
-
-        return !$value->xml->documentElement->hasChildNodes();
+        // A document that could not be read has no element
+        return $value->xml?->documentElement === null || !$value->xml->documentElement->hasChildNodes();
     }
 
     /**
@@ -367,8 +364,8 @@ class Type extends FieldType
         /** @var \eZ\Publish\Core\FieldType\XmlText\Value $value */
         if ($value->xml instanceof DOMDocument) {
             $relations = [
-                Relation::LINK => $this->getRelatedObjectIds($value, Relation::LINK),
-                Relation::EMBED => $this->getRelatedObjectIds($value, Relation::EMBED),
+                RelationType::LINK->value => $this->getRelatedObjectIds($value, RelationType::LINK->value),
+                RelationType::EMBED->value => $this->getRelatedObjectIds($value, RelationType::EMBED->value),
             ];
         }
 
@@ -377,7 +374,7 @@ class Type extends FieldType
 
     protected function getRelatedObjectIds(Value $fieldValue, $relationType)
     {
-        if ($relationType === Relation::EMBED) {
+        if ($relationType === RelationType::EMBED->value) {
             $tagName = 'embed';
         } else {
             $tagName = 'link';
