@@ -77,7 +77,7 @@ $repository->getPermissionResolver()->setCurrentUserReference(
     $repository->getUserService()->loadUserByLogin('admin')
 );
 
-function create(Repository $repository): void
+function create(Repository $repository, Connection $connection): void
 {
     $types = $repository->getContentTypeService();
     $struct = $types->newContentTypeCreateStruct(TYPE);
@@ -113,15 +113,21 @@ function create(Repository $repository): void
         $target
     ));
 
-    checkLinks($repository, $target);
+    checkLinks($repository, $connection, $target);
 }
 
-function checkLinks(Repository $repository, int $target): void
+function checkLinks(Repository $repository, Connection $connection, int $target): void
 {
     $contents = $repository->getContentService();
     $item = $contents->loadContentByRemoteId(ITEM);
+    // The address is stored apart from the text, and is put into the text again when it is read
+    $texts = getStoredTexts($connection, $item->id);
+    $stored = (string)end($texts);
+    check(
+        preg_match('/ url_id="[1-9]\d*"/', $stored) === 1 && !str_contains($stored, ' url="'),
+        'the stored text refers to the address by its number'
+    );
     $xml = $item->getFieldValue('body')->xml->saveXML();
-    check((bool)preg_match('/ url_id="[1-9]\d*"/', $xml), 'the stored text refers to the address by its number');
     check(str_contains($xml, ' url="' . htmlspecialchars(ADDRESS) . '"'), 'the address is read again');
 
     $relations = 0;
@@ -135,7 +141,7 @@ function checkLinks(Repository $repository, int $target): void
     );
 }
 
-function edit(Repository $repository): void
+function edit(Repository $repository, Connection $connection): void
 {
     $contents = $repository->getContentService();
     $item = $contents->loadContentByRemoteId(ITEM);
@@ -157,7 +163,7 @@ function edit(Repository $repository): void
 
     $item = $contents->loadContentByRemoteId(ITEM);
     check($item->getVersionInfo()->versionNo === $draft->versionNo, 'the draft of the editor is published');
-    checkLinks($repository, $contents->loadContentInfoByRemoteId(TARGET)->id);
+    checkLinks($repository, $connection, $contents->loadContentInfoByRemoteId(TARGET)->id);
 }
 
 function show(Repository $repository, string $fieldType): void
@@ -292,8 +298,8 @@ function kept(Repository $repository, Connection $connection): void
 
 try {
     match ($argv[1] ?? '') {
-        'create' => create($repository),
-        'edit' => edit($repository),
+        'create' => create($repository, $connection),
+        'edit' => edit($repository, $connection),
         'show' => show($repository, 'ezxmltext'),
         'refused' => refused($repository, $connection),
         'damage' => damage($repository, $connection),
