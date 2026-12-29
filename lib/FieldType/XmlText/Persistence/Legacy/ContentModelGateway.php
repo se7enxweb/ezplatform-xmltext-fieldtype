@@ -8,6 +8,8 @@ namespace eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\FetchMode;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Query\QueryBuilder;
 
 class ContentModelGateway
 {
@@ -65,6 +67,18 @@ class ContentModelGateway
         $statement = $query->execute();
 
         return (int) $statement->fetchColumn();
+    }
+
+    public function getFieldDefinitionIdentifier(int $id): string
+    {
+        $query = $this->dbal->createQueryBuilder();
+        $query->select('a.identifier')
+            ->from('ezcontentclass_attribute', 'a')
+            ->where($query->expr()->eq('a.id', ':id'))
+            ->setParameter(':id', $id)
+            ->setMaxResults(1);
+
+        return (string) $query->execute()->fetchColumn();
     }
 
     /**
@@ -155,7 +169,8 @@ class ContentModelGateway
                     $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
                 )
             )
-            ->orderBy('a.id');
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
 
         if ($contentId === null) {
             $query->setFirstResult($offset)
@@ -171,6 +186,56 @@ class ContentModelGateway
         }
 
         return $query->execute();
+    }
+
+    /**
+     * The position of the last field in the next batch, or null when there are no more fields.
+     *
+     * A position is the id and the version of a field: versions of a content item share the ids of their fields.
+     *
+     * @return int[]|null
+     */
+    public function getEndOfBatch(string $datatype, int $afterId, int $afterVersion, int $size): ?array
+    {
+        $rows = $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.id, a.version')
+            ->setMaxResults($size)
+            ->execute()
+            ->fetchAll(FetchMode::NUMERIC);
+
+        return $rows === [] ? null : array_map('intval', end($rows));
+    }
+
+    /**
+     * The fields after the first position, up to and including the second one.
+     */
+    public function getFieldRowsBetween(
+        string $datatype,
+        int $afterId,
+        int $afterVersion,
+        int $lastId,
+        int $lastVersion
+    ): array {
+        return $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.*')
+            ->andWhere('a.id < :lastId OR (a.id = :lastId AND a.version <= :lastVersion)')
+            ->setParameter(':lastId', $lastId, ParameterType::INTEGER)
+            ->setParameter(':lastVersion', $lastVersion, ParameterType::INTEGER)
+            ->execute()
+            ->fetchAll(FetchMode::ASSOCIATIVE);
+    }
+
+    private function createFieldsAfterQuery(string $datatype, int $afterId, int $afterVersion): QueryBuilder
+    {
+        return $this->dbal->createQueryBuilder()
+            ->from('ezcontentobject_attribute', 'a')
+            ->where('a.data_type_string = :datatype')
+            ->andWhere('a.id > :afterId OR (a.id = :afterId AND a.version > :afterVersion)')
+            ->setParameter(':datatype', $datatype)
+            ->setParameter(':afterId', $afterId, ParameterType::INTEGER)
+            ->setParameter(':afterVersion', $afterVersion, ParameterType::INTEGER)
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
     }
 
     /**
