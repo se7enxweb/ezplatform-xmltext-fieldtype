@@ -13,6 +13,7 @@ namespace eZ\Publish\Core\FieldType\XmlText;
 use DOMDocument;
 use Ibexa\Contracts\Core\Repository\Values\Content\RelationType;
 use Ibexa\Contracts\Core\Repository\Values\ContentType\FieldDefinition;
+use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
 use Ibexa\Core\FieldType\FieldType;
 use Ibexa\Core\FieldType\ValidationError;
@@ -89,6 +90,10 @@ class Type extends FieldType
     public function getName(SPIValue $value, FieldDefinition $fieldDefinition, string $languageCode): string
     {
         $result = null;
+        if ($value->xml === null || $value->xml->documentElement === null) {
+            return '';
+        }
+
         if ($section = $value->xml->documentElement->firstChild) {
             $textDom = $section->firstChild;
 
@@ -126,8 +131,9 @@ class Type extends FieldType
      */
     public function isEmptyValue(SPIValue $value)
     {
-        // A document that could not be read has no element
-        return $value->xml?->documentElement === null || !$value->xml->documentElement->hasChildNodes();
+        // A text that cannot be read is not empty: a required field can be saved with it
+        return $value->getUnreadableText() === null
+            && ($value->xml === null || $value->xml->documentElement === null || !$value->xml->documentElement->hasChildNodes());
     }
 
     /**
@@ -196,11 +202,18 @@ class Type extends FieldType
             throw new RuntimeException("'xml' index is missing in hash.");
         }
 
-        return new Value($hash['xml']);
+        $value = new Value($hash['xml']);
+        if ($value->getUnreadableText() !== null) {
+            throw new InvalidArgumentException('$hash', 'The text is no valid XML');
+        }
+
+        return $value;
     }
 
     /**
      * Converts a $Value to a hash.
+     *
+     * A text that cannot be read is given in a form that fits into XML and JSON, and that fromHash() refuses.
      *
      * @param \eZ\Publish\Core\FieldType\XmlText\Value $value
      *
@@ -208,7 +221,9 @@ class Type extends FieldType
      */
     public function toHash(SPIValue $value)
     {
-        return ['xml' => (string)$value];
+        $unreadableText = $value->getUnreadableText();
+
+        return ['xml' => $unreadableText === null ? (string)$value : StoredText::escape($unreadableText)];
     }
 
     /**
@@ -233,7 +248,7 @@ class Type extends FieldType
     {
         return new FieldValue(
             [
-                'data' => $value->xml->saveXML(),
+                'data' => $value->getUnreadableText() ?? $value->xml->saveXML(),
                 'externalData' => null,
                 'sortKey' => $this->getSortInfo($value),
             ]
@@ -263,6 +278,11 @@ class Type extends FieldType
     public function validate(FieldDefinition $fieldDefinition, SPIValue $value)
     {
         $validationErrors = [];
+
+        if ($value->getUnreadableText() !== null) {
+            // The stored text is carried over unchanged
+            return $validationErrors;
+        }
 
         if ($this->internalLinkValidator !== null) {
             $errors = $this->internalLinkValidator->validate($value->xml);

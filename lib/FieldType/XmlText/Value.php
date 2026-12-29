@@ -31,6 +31,11 @@ EOT;
     public $xml;
 
     /**
+     * @var string|null
+     */
+    private $unreadableText;
+
+    /**
      * Initializes a new XmlText Value object with $xmlDoc in.
      *
      * @param \DOMDocument|string $xmlDoc
@@ -40,9 +45,26 @@ EOT;
         if ($xmlDoc instanceof DOMDocument) {
             $this->xml = $xmlDoc;
         } else {
-            $this->xml = new DOMDocument();
-            $this->xml->loadXML($xmlDoc === null ? self::EMPTY_VALUE : $xmlDoc);
+            $document = StoredText::load((string)$xmlDoc);
+            if ($document === null) {
+                // Shown as an empty document and stored as it was
+                $this->unreadableText = (string)$xmlDoc;
+                $document = StoredText::load(self::EMPTY_VALUE);
+            }
+            $this->xml = $document;
         }
+    }
+
+    /**
+     * Returns the stored text if it is no valid XML and nobody has given the document a new content.
+     *
+     * @return string|null
+     */
+    public function getUnreadableText()
+    {
+        $element = $this->xml === null ? null : $this->xml->documentElement;
+
+        return $element !== null && $element->hasChildNodes() ? null : $this->unreadableText;
     }
 
     /**

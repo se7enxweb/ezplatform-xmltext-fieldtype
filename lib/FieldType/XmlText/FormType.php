@@ -3,7 +3,6 @@
 namespace eZ\Publish\Core\FieldType\XmlText;
 
 use Ibexa\Contracts\Core\Repository\FieldTypeService;
-use Ibexa\ContentForms\FieldType\DataTransformer\FieldValueTransformer;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -25,8 +24,9 @@ class FormType extends AbstractType
         $builder
             ->add('xml', TextareaType::class, ['attr' => ['rows' => 10]])
             ->addModelTransformer(
-                new FieldValueTransformer(
-                    $this->fieldTypeService->getFieldType('ezxmltext')
+                new FormValueTransformer(
+                    $this->fieldTypeService->getFieldType('ezxmltext'),
+                    is_string($options['label'] ?? null) ? $options['label'] : $builder->getName()
                 )
             );
     }
