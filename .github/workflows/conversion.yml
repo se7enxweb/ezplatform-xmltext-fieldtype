@@ -133,7 +133,7 @@ jobs:
                   cd project
                   composer config repositories.package "$PACKAGE"
                   composer require --dev --no-update "symfony/browser-kit:^7.3" "symfony/css-selector:^7.3" "symfony/http-client:^7.3" "symfony/mime:^7.3"
-                  composer update --no-progress se7enxweb/ezplatform-xmltext-fieldtype symfony/browser-kit symfony/css-selector symfony/http-client symfony/mime
+                  composer update --no-progress se7enxweb/ezplatform-xmltext-fieldtype se7enxweb/site-legacy-bundle symfony/browser-kit symfony/css-selector symfony/http-client symfony/mime
                   diff -r ../package/lib vendor/se7enxweb/ezplatform-xmltext-fieldtype/lib
                   {
                       echo "APP_ENV=dev"
