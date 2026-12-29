@@ -1,0 +1,2 @@
+{% set resized = ibexa_image_alias(content.getField('image'), content.versionInfo, 'medium') %}
+<img data-original="{{ ibexa_field_value(content, 'image').uri }}" data-resized="{{ resized.uri }}">

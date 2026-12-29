@@ -1,0 +1,82 @@
+name: Images check
+on:
+    push:
+        branches: [image-aliases-check]
+permissions:
+    contents: read
+jobs:
+    site:
+        name: ${{ matrix.line }}, classic events ${{ matrix.events }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { line: '5', project: '~5.0.3', events: 'on', bridge: '' }
+                    - { line: '5', project: '~5.0.3', events: 'off', bridge: '' }
+                    - { line: '6', project: '~6.0.0', events: 'on', bridge: '' }
+        env:
+            COMPOSER_NO_INTERACTION: 1
+            SITE_URL: http://127.0.0.1:8080
+        steps:
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              with: { persist-credentials: false, path: package }
+            - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+              if: ${{ matrix.bridge }}
+              with: { persist-credentials: false, path: bridge, repository: se7enxweb/LegacyBridge, ref: '${{ matrix.bridge }}' }
+            - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+              with:
+                  php-version: '8.5'
+                  coverage: none
+                  extensions: gd, curl, intl, xsl, mbstring, zip, sodium, pdo_sqlite, sqlite3
+                  ini-values: memory_limit=-1, date.timezone=UTC
+                  tools: composer:v2
+            - name: Create the project
+              env:
+                  BRIDGE: '{"type":"path","url":"../bridge","options":{"symlink":false,"versions":{"se7enxweb/legacy-bridge":"${{ matrix.line }}.0.9999"}}}'
+              run: |
+                  composer create-project --no-install --no-scripts --no-progress "se7enxweb/exponential-platform-legacy:${{ matrix.project }}" project
+                  cd project
+                  UPDATE=symfony/http-client
+                  if [ -n "${{ matrix.bridge }}" ]; then composer config repositories.bridge "$BRIDGE"; UPDATE="$UPDATE se7enxweb/legacy-bridge"; fi
+                  composer require --dev --no-update symfony/http-client
+                  composer update --no-progress $UPDATE
+                  composer show | grep -E 'site-legacy-bundle|legacy-bridge|dxp-core|se7enxweb/exponential '
+                  {
+                      echo "APP_ENV=dev"
+                      echo "APP_SECRET=$(openssl rand -hex 16)"
+                      echo 'DATABASE_URL="sqlite:///%kernel.project_dir%/var/data_%kernel.environment%.db"'
+                      echo "MESSENGER_TRANSPORT_DSN=sync://"
+                      echo "SEARCH_ENGINE=legacy"
+                  } > .env.local
+                  cp ../package/tests/site/image_test.yaml config/packages/
+                  mkdir -p templates/image_test
+                  cp ../package/tests/site/image.html.twig templates/image_test/
+                  cp ../package/tests/site/image_test_classic.php ezpublish_legacy/image_test.php
+            - name: Leave the image events of the classic kernel on
+              if: ${{ matrix.events == 'on' }}
+              working-directory: project
+              run: |
+                  printf '\nservices:\n    netgen_site_legacy.listener.disable_image_alias_notify:\n        class: ArrayObject\n' >> config/packages/image_test.yaml
+            - name: Install the database
+              working-directory: project
+              run: |
+                  php bin/console exponential:install --no-interaction exponential-oss
+                  php bin/console cache:clear
+                  php bin/console debug:container netgen_site_legacy.listener.disable_image_alias_notify 2>&1 | head -12
+                  ls -ld ezpublish_legacy/var public/var var 2>&1
+            - name: Remove, trash and restore
+              working-directory: project
+              env:
+                  CLASSIC_EVENTS: ${{ matrix.events }}
+              run: |
+                  nohup php -S 127.0.0.1:8080 -t public public/index.php > var/server.log 2>&1 &
+                  for i in $(seq 1 30); do curl -s -o /dev/null "$SITE_URL/" && break; sleep 2; done
+                  php ../package/tests/site/images.php
+            - name: Show the logs
+              if: ${{ failure() }}
+              working-directory: project
+              run: |
+                  tail -n 40 var/server.log; grep -h CRITICAL var/log/*.log | cut -c1-1200 | tail -5
+                  tail -n 20 ezpublish_legacy/var/log/error.log ezpublish_legacy/var/*/log/error.log; find -L public/var -path '*image*' | head -40

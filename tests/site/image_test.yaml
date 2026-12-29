@@ -1,0 +1,12 @@
+ibexa:
+    system:
+        default:
+            content_view:
+                full:
+                    image_test:
+                        template: 'image_test/image.html.twig'
+                        match:
+                            Identifier\ContentType: [image_test]
+
+webpack_encore:
+    strict_mode: false
