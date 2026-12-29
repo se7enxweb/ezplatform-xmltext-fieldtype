@@ -19,6 +19,7 @@ use eZ\Publish\Core\FieldType\XmlText\Converter\RichText as RichTextConverter;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway as Gateway;
 use Symfony\Component\Debug\Exception\ContextErrorException;
 use Symfony\Component\Process\PhpExecutableFinder;
+use Throwable;
 use Symfony\Component\Process\ProcessBuilder;
 use Psr\Log\LogLevel;
 
@@ -26,6 +27,11 @@ class ConvertXmlTextToRichTextCommand extends ContainerAwareCommand
 {
     const MAX_OBJECTS_PER_CHILD = 1000;
     const DEFAULT_REPOSITORY_USER = 'admin';
+
+    /**
+     * @var int
+     */
+    private $batchSize = self::MAX_OBJECTS_PER_CHILD;
 
     /**
      * @var \eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway
@@ -115,6 +121,12 @@ ALWAYS make sure you have a restorable backup of your database before using this
 EOT
             )
             ->addOption(
+                'count',
+                null,
+                InputOption::VALUE_NONE,
+                'Only count the fields that are still ezxmltext, in all versions and drafts. Nothing is converted.'
+            )
+            ->addOption(
                 'concurrency',
                 null,
                 InputOption::VALUE_OPTIONAL,
@@ -192,8 +204,18 @@ EOT
 
     protected function execute(InputInterface $input, OutputInterface $output)
     {
+        if ($input->getOption('count')) {
+            $output->writeln(sprintf(
+                '%d field(s) are still ezxmltext, in all versions and drafts. Nothing was converted.',
+                $this->gateway->getRowCountOfContentObjectAttributes('ezxmltext', null)
+            ));
+
+            return 0;
+        }
+
         $this->baseExecute($input, $output, $dryRun);
         $this->createCustomTagLog();
+        $this->removeUnchangedFieldsLog();
         if ($dryRun) {
             $output->writeln('Running in dry-run mode. No changes will actually be written to database');
             if ($this->exportDir !== '') {
@@ -219,14 +241,17 @@ EOT
             $this->convertFieldDefinitions($dryRun, $output);
         } else {
             $dryRun = true;
-            $this->convertFields($dryRun, $testContentId, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'), null, null);
+            $rows = $this->gateway->getFieldRows('ezxmltext', $testContentId, null, null)->fetchAll(PDO::FETCH_ASSOC);
+            $this->convertFields($dryRun, $rows, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'));
 
-            return;
+            return $this->reportUnchangedFields($output);
         }
 
         $this->processFields($dryRun, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'), $output);
         $this->reportCustomTags($input, $output);
         $this->removeCustomTagLog();
+
+        return $this->reportUnchangedFields($output);
     }
 
     protected function baseExecute(InputInterface $input, OutputInterface $output, &$dryRun)
@@ -286,6 +311,43 @@ EOT
     protected function getCustomTagLogFileName()
     {
         return $this->kernelCacheDir . \DIRECTORY_SEPARATOR . 'customtags.log';
+    }
+
+    private function getUnchangedFieldsLogFileName(): string
+    {
+        return $this->kernelCacheDir . \DIRECTORY_SEPARATOR . 'unchanged_xmltext_fields.log';
+    }
+
+    private function removeUnchangedFieldsLog(): void
+    {
+        $filename = $this->getUnchangedFieldsLogFileName();
+        if (file_exists($filename)) {
+            unlink($filename);
+        }
+    }
+
+    /**
+     * Lists the fields that were not converted, also those of the sub processes, and returns the exit code.
+     */
+    private function reportUnchangedFields(OutputInterface $output): int
+    {
+        $filename = $this->getUnchangedFieldsLogFileName();
+        $fields = file_exists($filename) ? file($filename, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        $this->removeUnchangedFieldsLog();
+        if ($fields === []) {
+            return 0;
+        }
+
+        $output->writeln(['', sprintf('%d field(s) could not be converted and are unchanged:', \count($fields))]);
+        foreach ($fields as $field) {
+            $output->writeln('- ' . $field, OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln([
+            'Correct their XML and run this command again. Until a run ends without unchanged fields, do not remove this',
+            'package, because these content items cannot be loaded without it, and do not edit these fields.',
+        ]);
+
+        return 1;
     }
 
     protected function createCustomTagLog()
@@ -401,13 +463,12 @@ EOT
         $output->writeln("Found $count field rows to convert.");
         $this->progressBarStart($output, $count);
 
-        $offset = 0;
         $totalCount = 0;
-        do {
-            $limit = self::MAX_OBJECTS_PER_CHILD;
-
-            $statement = $this->gateway->getFieldRows('ezrichtext', $contentId, $offset, $limit);
-            while ($row = $statement->fetch(PDO::FETCH_ASSOC)) {
+        $batches = $contentId === null
+            ? $this->getBatches('ezrichtext', $this->batchSize)
+            : [$this->gateway->getFieldRows('ezrichtext', $contentId, null, null)->fetchAll(PDO::FETCH_ASSOC)];
+        foreach ($batches as $rows) {
+            foreach ($rows as $row) {
                 if (empty($row['data_text'])) {
                     $inputValue = Value::EMPTY_VALUE;
                 } else {
@@ -450,12 +511,11 @@ EOT
                     );
                 }
             }
-            $this->progressBarAdvance($offset);
-            $offset += self::MAX_OBJECTS_PER_CHILD;
-        } while ($offset + self::MAX_OBJECTS_PER_CHILD <= $count);
+            $this->progressBarAdvance(\count($rows));
+        }
         $this->progressBarFinish();
 
-        $output->writeln(PHP_EOL . 'Updated ezembed tags in $totalCount field(s)');
+        $output->writeln(PHP_EOL . "Updated ezembed tags in $totalCount field(s)");
     }
 
     protected function convertFieldDefinitions($dryRun, $output)
@@ -503,7 +563,7 @@ EOT
                     $childEnded = true;
                     $exitStatus = $process->getExitCode();
                     if ($exitStatus !== 0) {
-                        throw new RuntimeException(sprintf('Child process (offset=%s, limit=%s) ended with status code %d. Terminating', $p['offset'], $p['limit'], $exitStatus));
+                        throw new RuntimeException(sprintf('Child process (fields after %s, up to %s) ended with status code %d. Terminating', implode('/', $p['after']), implode('/', $p['last']), $exitStatus));
                     }
                     unset($this->processes[$pid]);
                     break;
@@ -519,13 +579,15 @@ EOT
         return;
     }
 
-    private function createChildProcess($dryRun, $checkDuplicateIds, $checkIdValues, $offset, $limit, OutputInterface $output)
+    private function createChildProcess($dryRun, $checkDuplicateIds, $checkIdValues, array $after, array $last, OutputInterface $output)
     {
         $arguments = [
             file_exists('bin/console') ? 'bin/console' : 'app/console',
             'ezxmltext:convert-to-richtext-sub-process',
-            "--offset=$offset",
-            "--limit=$limit",
+            "--after-id=$after[0]",
+            "--after-version=$after[1]",
+            "--last-id=$last[0]",
+            "--last-version=$last[1]",
             '--image-content-types=' . implode(',', $this->imageContentTypeIdentifiers),
             "--user=$this->userLogin",
             '--export-dir-filter=' . implode(',', $this->exportDirFilter),
@@ -582,11 +644,16 @@ EOT
         return $this->phpPath;
     }
 
+    private function getExportFileName($contentId, $fieldId, $version, $languageCode): string
+    {
+        return $this->exportDir . \DIRECTORY_SEPARATOR . "ezxmltext_{$contentId}_{$fieldId}_{$version}_{$languageCode}";
+    }
+
     protected function dumpOnErrors($errors, $dataText, $contentobjectId, $contentobjectAttribute, $version, $languageCode)
     {
         if (($this->exportDir !== '') && (\count($errors) > 0)) {
             $filterMatch = false;
-            $filename = $this->exportDir . \DIRECTORY_SEPARATOR . "ezxmltext_${contentobjectId}_${contentobjectAttribute}_${version}_${languageCode}";
+            $filename = $this->getExportFileName($contentobjectId, $contentobjectAttribute, $version, $languageCode);
 
             // Write error log
             foreach ($errors as $logLevel => $logErrors) {
@@ -615,43 +682,115 @@ EOT
         }
     }
 
-    protected function convertFields($dryRun, $contentId, $checkDuplicateIds, $checkIdValues, $offset, $limit)
+    /**
+     * The converter knows the id of the field only. An editor needs the content item to find and correct it.
+     */
+    private function reportPlaceOfErrors(array $errors, array $row): void
     {
-        $statement = $this->gateway->getFieldRows(['ezxmltext', 'ezrichtext'], $contentId, $offset, $limit);
-        while ($row = $statement->fetch(PDO::FETCH_ASSOC)) {
-            if ($row['data_type_string'] === 'ezrichtext') {
+        if (empty($errors[LogLevel::ERROR])) {
+            return;
+        }
+
+        $this->logger->error(
+            $this->describePlace($row) . ' was converted with errors, see above.'
+            . ' Its content is kept. Open the content item, correct this field and publish it.'
+        );
+    }
+
+    private function describePlace(array $row): string
+    {
+        return sprintf(
+            'Field "%s" (#%d) of content item #%d, version %d, language %s',
+            $this->gateway->getFieldDefinitionIdentifier((int) $row['contentclassattribute_id']),
+            $row['id'],
+            $row['contentobject_id'],
+            $row['version'],
+            $row['language_code']
+        );
+    }
+
+    /**
+     * @param int[] $after position of the field before the first one: id and version
+     * @param int[] $last position of the last field
+     */
+    protected function getFieldRowsBetween(array $after, array $last, string $datatype = 'ezxmltext'): array
+    {
+        return $this->gateway->getFieldRowsBetween($datatype, $after[0], $after[1], $last[0], $last[1]);
+    }
+
+    /**
+     * Reads on from the last field instead of counting rows, so that no field is skipped when others change meanwhile.
+     */
+    private function getBatches(string $datatype, int $size): iterable
+    {
+        $after = [0, -1];
+        while (($last = $this->gateway->getEndOfBatch($datatype, $after[0], $after[1], $size)) !== null) {
+            yield $this->getFieldRowsBetween($after, $last, $datatype);
+            $after = $last;
+        }
+    }
+
+    /**
+     * Each field is written with one query, so it is either old or new when the command is stopped. The next run
+     * converts the rest.
+     */
+    protected function convertFields($dryRun, array $rows, $checkDuplicateIds, $checkIdValues)
+    {
+        foreach ($rows as $row) {
+            try {
+                $converted = $this->convertField($row, $checkDuplicateIds, $checkIdValues);
+            } catch (Throwable $e) {
+                // A fault in the converter for one field must not stop the conversion of the others
+                $reason = $e instanceof RuntimeException ? $e->getMessage() : \get_class($e) . ': ' . $e->getMessage();
+                $this->leaveUnchanged($row, $reason);
                 continue;
             }
-            if (empty($row['data_text'])) {
-                $inputValue = Value::EMPTY_VALUE;
-            } else {
-                $inputValue = $row['data_text'];
-            }
-
-            try {
-                $xmlDoc = $this->createDocument($inputValue);
-            } catch (RuntimeException $e) {
-                $this->logger->info(
-                    $e->getMessage(),
-                    [
-                        'original' => $inputValue,
-                    ]
-                );
-            }
-            $converted = $this->converter->convert($xmlDoc, $checkDuplicateIds, $checkIdValues, $row['id']);
-            $this->dumpOnErrors($this->converter->getErrors(), $row['data_text'], $row['contentobject_id'], $row['id'], $row['version'], $row['language_code']);
 
             $this->updateFieldRow($dryRun, $row['id'], $row['version'], $converted);
 
             $this->logger->info(
                 "Converted ezxmltext field #{$row['id']} to richtext",
                 [
-                    'original' => $inputValue,
+                    'original' => $row['data_text'],
                     'converted' => $converted,
                 ]
             );
         }
         $this->writeCustomTagLog();
+    }
+
+    /**
+     * @throws \Throwable If there is no complete result. The field must not be changed then.
+     */
+    private function convertField(array $row, $checkDuplicateIds, $checkIdValues): string
+    {
+        $document = $this->createDocument((string)$row['data_text'] === '' ? Value::EMPTY_VALUE : $row['data_text']);
+        // The converter changes the document
+        $hasText = trim($document->textContent) !== '';
+
+        $converted = $this->converter->convert($document, $checkDuplicateIds, $checkIdValues, $row['id']);
+        $this->dumpOnErrors($this->converter->getErrors(), $row['data_text'], $row['contentobject_id'], $row['id'], $row['version'], $row['language_code']);
+
+        if (!\is_string($converted) || $converted === '') {
+            throw new RuntimeException('The converted text cannot be read.');
+        }
+        if ($hasText && trim($this->createDocument($converted)->textContent) === '') {
+            throw new RuntimeException('The converted text is empty, but the field has text.');
+        }
+        $this->reportPlaceOfErrors($this->converter->getErrors(), $row);
+
+        return $converted;
+    }
+
+    private function leaveUnchanged(array $row, string $reason): void
+    {
+        $message = $this->describePlace($row) . ': ' . trim(preg_replace('/\s+/', ' ', $reason));
+        $this->logger->error('Not converted, the field is unchanged. ' . $message);
+        file_put_contents($this->getUnchangedFieldsLogFileName(), $message . "\n", FILE_APPEND | LOCK_EX);
+        if ($this->exportDir !== '') {
+            // As it is stored, to correct it and to import it with ezxmltext:import-xml
+            file_put_contents($this->getExportFileName($row['contentobject_id'], $row['id'], $row['version'], $row['language_code']) . '.xml', $row['data_text']);
+        }
     }
 
     protected function progressBarStart(OutputInterface $output, $count)
@@ -682,41 +821,39 @@ EOT
         $output->write('Finding total number of ezxmltext attributes to convert...');
         $ezxmltextCount = $this->gateway->getRowCountOfContentObjectAttributes('ezxmltext', null);
         $output->writeln(" Found $ezxmltextCount");
-        $output->write('Finding total number of ezxmltext and ezrichtext attributes...');
-        $count = $this->gateway->getRowCountOfContentObjectAttributes(['ezxmltext', 'ezrichtext'], null);
-        $output->writeln(" Found $count");
 
-        if ($count < self::MAX_OBJECTS_PER_CHILD * $this->maxConcurrency && $this->maxConcurrency > 1) {
-            $objectsPerChild = (int) ceil($count / $this->maxConcurrency);
+        if ($ezxmltextCount < $this->batchSize * $this->maxConcurrency && $this->maxConcurrency > 1) {
+            $objectsPerChild = max(1, (int) ceil($ezxmltextCount / $this->maxConcurrency));
         } else {
-            $objectsPerChild = self::MAX_OBJECTS_PER_CHILD;
+            $objectsPerChild = $this->batchSize;
         }
-        $offset = 0;
-        $fork = $this->maxConcurrency > 1;
-        $this->progressBarStart($output, $count);
+        $this->progressBarStart($output, $ezxmltextCount);
 
-        do {
-            $limit = $objectsPerChild;
-            if ($fork) {
+        if ($this->maxConcurrency > 1) {
+            $after = [0, -1];
+            while (($last = $this->gateway->getEndOfBatch('ezxmltext', $after[0], $after[1], $objectsPerChild)) !== null) {
                 $processSlotAvailable = $this->processSlotAvailable();
                 $this->waitForAvailableProcessSlot($output);
                 if (!$processSlotAvailable) {
                     $this->progressBarAdvance($objectsPerChild);
                 }
-                $process = $this->createChildProcess($dryRun, $checkDuplicateIds, $checkIdValues, $offset, $limit, $output);
-                $this->processes[$process->getPid()] = ['offset' => $offset, 'limit' => $limit, 'process' => $process];
-            } else {
-                $this->convertFields($dryRun, null, $checkDuplicateIds, $checkIdValues, $offset, $limit);
+                $process = $this->createChildProcess($dryRun, $checkDuplicateIds, $checkIdValues, $after, $last, $output);
+                $this->processes[$process->getPid()] = ['after' => $after, 'last' => $last, 'process' => $process];
+                $after = $last;
             }
-            $offset += $objectsPerChild;
-        } while ($offset <= $count);
+        } else {
+            foreach ($this->getBatches('ezxmltext', $objectsPerChild) as $rows) {
+                $this->convertFields($dryRun, $rows, $checkDuplicateIds, $checkIdValues);
+                $this->progressBarAdvance(\count($rows));
+            }
+        }
 
         while (\count($this->processes) > 0) {
             $this->waitForChild($output);
             $this->progressBarAdvance($objectsPerChild);
         }
         $this->progressBarFinish();
-        $output->writeln(PHP_EOL . "Converted $count ezxmltext fields to richtext");
+        $output->writeln(PHP_EOL . "Processed $ezxmltextCount ezxmltext fields");
     }
 
     protected function createDocument($xmlString)
