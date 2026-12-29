@@ -5,6 +5,7 @@
 namespace eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Query\QueryBuilder;
 use PDO;
 
 class ContentModelGateway
@@ -63,6 +64,18 @@ class ContentModelGateway
         $statement = $query->execute();
 
         return (int) $statement->fetchColumn();
+    }
+
+    public function getFieldDefinitionIdentifier($id)
+    {
+        $query = $this->dbal->createQueryBuilder();
+        $query->select('a.identifier')
+            ->from('ezcontentclass_attribute', 'a')
+            ->where($query->expr()->eq('a.id', ':id'))
+            ->setParameter(':id', $id)
+            ->setMaxResults(1);
+
+        return (string) $query->execute()->fetchColumn();
     }
 
     /**
@@ -153,7 +166,8 @@ class ContentModelGateway
                     $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
                 )
             )
-            ->orderBy('a.id');
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
 
         if ($contentId === null) {
             $query->setFirstResult($offset)
@@ -169,6 +183,56 @@ class ContentModelGateway
         }
 
         return $query->execute();
+    }
+
+    /**
+     * The position of the last field in the next batch, or null when there are no more fields.
+     *
+     * A position is the id and the version of a field: versions of a content item share the ids of their fields.
+     *
+     * @return int[]|null
+     */
+    public function getEndOfBatch($datatype, $afterId, $afterVersion, $size)
+    {
+        $rows = $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.id, a.version')
+            ->setMaxResults($size)
+            ->execute()
+            ->fetchAll(PDO::FETCH_NUM);
+
+        return $rows === [] ? null : array_map('intval', end($rows));
+    }
+
+    /**
+     * The fields after the first position, up to and including the second one.
+     */
+    public function getFieldRowsBetween(
+        $datatype,
+        $afterId,
+        $afterVersion,
+        $lastId,
+        $lastVersion
+    ) {
+        return $this->createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+            ->select('a.*')
+            ->andWhere('a.id < :lastId OR (a.id = :lastId AND a.version <= :lastVersion)')
+            ->setParameter(':lastId', $lastId, PDO::PARAM_INT)
+            ->setParameter(':lastVersion', $lastVersion, PDO::PARAM_INT)
+            ->execute()
+            ->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function createFieldsAfterQuery($datatype, $afterId, $afterVersion)
+    {
+        return $this->dbal->createQueryBuilder()
+            ->from('ezcontentobject_attribute', 'a')
+            ->where('a.data_type_string = :datatype')
+            ->andWhere('a.id > :afterId OR (a.id = :afterId AND a.version > :afterVersion)')
+            ->setParameter(':datatype', $datatype)
+            ->setParameter(':afterId', $afterId, PDO::PARAM_INT)
+            ->setParameter(':afterVersion', $afterVersion, PDO::PARAM_INT)
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
     }
 
     /**
