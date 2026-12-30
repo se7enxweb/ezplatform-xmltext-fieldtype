@@ -115,3 +115,9 @@ Up to v5.0.4 the command dropped text in two cases: text inside of elements, aft
 of a `literal` with `class="html"`, and the content of an inline custom tag that has no text of its own, for example when
 all of it is bold. Only content that was converted with such a version is affected. To convert it again you need the
 original XML, so keep a backup of the database from before the conversion.
+
+## Copyright
+
+Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
+
+The copyright notices of the original authors stay valid.
