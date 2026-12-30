@@ -61,3 +61,9 @@ It contains, in a JSON structure, the `original` (ezxmltext) value, and the `con
 written to the database.
 
 Once you are ready to convert, drop `-v` and `--dry-run`.
+
+## Copyright
+
+Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
+
+The copyright notices of the original authors stay valid.
