@@ -42,3 +42,4 @@ services:
             - "@ezpublish.api.repository"
             - "@?logger"
             - "@ezpublish.fieldType.ezrichtext.validator.docbook"
+            - "@=container.hasParameter('ezplatform.ezrichtext.custom_tags') ? container.getParameter('ezplatform.ezrichtext.custom_tags') : []"
