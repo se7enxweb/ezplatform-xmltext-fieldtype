@@ -64,16 +64,24 @@ class RichText implements Converter
     private $customTagsLog;
 
     /**
+     * @var array
+     */
+    private $customTags;
+
+    /**
      * RichText constructor.
      * @param Repository $apiRepository
      * @param LoggerInterface|null $logger
      * @param Validator $validator
+     * @param array $customTags the definitions of the custom tags of rich text, by name
      */
     public function __construct(
         Repository $apiRepository = null,
         LoggerInterface $logger = null,
-        Validator $validator = null
+        Validator $validator = null,
+        array $customTags = []
     ) {
+        $this->customTags = $customTags;
         $this->validator = $validator;
 
         $this->logger = $logger instanceof LoggerInterface ? $logger : new NullLogger();
@@ -130,7 +138,7 @@ class RichText implements Converter
         if ($this->converter === null) {
             $this->converter = new Aggregate(
                 [
-                    new ToRichTextPreNormalize([new ExpandingToRichText(), new ExpandingList(), new EmbedLinking(), new TableToRichText()]),
+                    new ToRichTextPreNormalize([new ExpandingToRichText($this->customTags), new ExpandingList(), new EmbedLinking(), new TableToRichText()]),
                     new Xslt(
                         __DIR__ . '/../Input/Resources/stylesheets/eZXml2Docbook.xsl',
                         $this->styleSheets
