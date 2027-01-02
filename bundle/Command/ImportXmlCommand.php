@@ -13,6 +13,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use eZ\Publish\Core\FieldType\XmlText\Converter\RichText as RichTextConverter;
+use eZ\Publish\Core\FieldType\XmlText\Converter\SpaceBetweenWords;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway as Gateway;
 
 class ImportXmlCommand extends ContainerAwareCommand
@@ -201,12 +202,11 @@ EOT
     {
         $document = new DOMDocument();
 
-        $document->preserveWhiteSpace = false;
         $document->formatOutput = false;
 
         // In dev mode, symfony may throw Symfony\Component\Debug\Exception\ContextErrorException
         try {
-            $result = $document->loadXml($xmlString);
+            $result = (new SpaceBetweenWords())->load((string)$xmlString, $document);
             if ($result === false) {
                 throw new RuntimeException('Unable to parse ezxmltext. Invalid XML format');
             }
