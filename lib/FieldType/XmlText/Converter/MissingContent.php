@@ -117,6 +117,27 @@ class MissingContent
         return array_values(array_unique($names));
     }
 
+    /**
+     * Tags of a stored rich text that may have lost their text in an earlier conversion. An empty tag can be intended.
+     *
+     * @return string[][] the names of inline tags with paragraphs, and of tags with values but without content
+     */
+    public function findTagsToLookAt(DOMDocument $richText): array
+    {
+        $empty = [];
+        $expression = '//*[local-name() = "eztemplate" or local-name() = "eztemplateinline"]'
+            . '[*[local-name() = "ezconfig"]/*[local-name() = "ezvalue"][normalize-space() != ""]]'
+            . '[not(*[local-name() = "ezcontent"]//text()[normalize-space(translate(., "' . "\u{a0}" . '", " ")) != ""])]'
+            . '[not(*[local-name() = "ezcontent"]//*[local-name() = "ezembed" or local-name() = "ezembedinline"'
+            . ' or local-name() = "eztemplate" or local-name() = "eztemplateinline"])]';
+        foreach ((new DOMXPath($richText))->query($expression) as $tag) {
+            /** @var \DOMElement $tag */
+            $empty[] = $tag->getAttribute('name');
+        }
+
+        return [$this->findInlineTagsWithBlocks($richText), array_values(array_unique($empty))];
+    }
+
     private function countMissingTexts(DOMDocument $stored, DOMDocument $converted): int
     {
         // Values of tags are compared on their own
