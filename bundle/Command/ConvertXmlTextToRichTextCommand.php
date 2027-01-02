@@ -10,6 +10,7 @@ use Doctrine\DBAL\FetchMode;
 use DOMDocument;
 use ErrorException;
 use eZ\Publish\API\Repository\Repository;
+use eZ\Publish\Core\FieldType\XmlText\Converter\MissingContent;
 use eZ\Publish\Core\FieldType\XmlText\Converter\RichText as RichTextConverter;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway as Gateway;
 use eZ\Publish\Core\FieldType\XmlText\Value;
@@ -202,6 +203,8 @@ EOT
     {
         $this->baseExecute($input, $output, $dryRun);
         $this->createCustomTagLog();
+        $this->removeInlineTagsLog();
+        $this->removeUnchangedFieldsLog();
         if ($dryRun) {
             $output->writeln('Running in dry-run mode. No changes will actually be written to database');
             if ($this->exportDir !== '') {
@@ -229,14 +232,18 @@ EOT
             $dryRun = true;
             $this->convertFields($dryRun, $testContentId, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'), null, null);
 
-            return 0;
+            $this->reportInlineTags($output);
+
+            return $this->reportUnchangedFields($output);
         }
 
         $this->processFields($dryRun, !$input->getOption('disable-duplicate-id-check'), !$input->getOption('disable-id-value-check'), $output);
         $this->reportCustomTags($input, $output);
         $this->removeCustomTagLog();
 
-        return 0;
+        $this->reportInlineTags($output);
+
+        return $this->reportUnchangedFields($output);
     }
 
     protected function baseExecute(InputInterface $input, OutputInterface $output, &$dryRun)
@@ -296,6 +303,118 @@ EOT
     protected function getCustomTagLogFileName()
     {
         return $this->kernelCacheDir . \DIRECTORY_SEPARATOR . 'customtags.log';
+    }
+
+    private function getInlineTagsLogFileName()
+    {
+        return $this->kernelCacheDir . \DIRECTORY_SEPARATOR . 'inline_custom_tags_with_blocks.log';
+    }
+
+    private function getValuesNotKeptLogFileName()
+    {
+        return $this->kernelCacheDir . \DIRECTORY_SEPARATOR . 'custom_tag_values_not_kept.log';
+    }
+
+    private function removeInlineTagsLog()
+    {
+        foreach ([$this->getInlineTagsLogFileName(), $this->getValuesNotKeptLogFileName()] as $filename) {
+            if (file_exists($filename)) {
+                unlink($filename);
+            }
+        }
+    }
+
+    /**
+     * Names the values of quotes and text formats that have no place in the rich text, also those of the sub processes.
+     */
+    private function reportValuesNotKept(OutputInterface $output)
+    {
+        $filename = $this->getValuesNotKeptLogFileName();
+        $values = file_exists($filename) ? file($filename, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        if ($values === []) {
+            return;
+        }
+
+        $output->writeln(['', 'These values of custom tags are not in the rich text:']);
+        foreach (array_count_values($values) as $value => $count) {
+            $output->writeln(sprintf('- %s, in %d field(s)', $value, $count), OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln('The text itself is converted. Use --dry-run to check this before anything is stored.');
+    }
+
+    /**
+     * Names the custom tags that became inline tags although they have paragraphs, also those of the sub processes.
+     */
+    private function reportInlineTags(OutputInterface $output)
+    {
+        $this->reportValuesNotKept($output);
+        $filename = $this->getInlineTagsLogFileName();
+        $tags = file_exists($filename) ? file($filename, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        $this->removeInlineTagsLog();
+        if ($tags === []) {
+            return;
+        }
+
+        $output->writeln(['', 'These custom tags contain paragraphs, but are inline tags in the rich text:']);
+        foreach (array_count_values($tags) as $tag => $count) {
+            $output->writeln(sprintf('- %s, in %d field(s)', $tag, $count), OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln([
+            'The editor loses the values of such tags. Define each of them in the settings of rich text with',
+            '"is_inline: false", restore the database and run this command again. If a tag is defined already, take it out',
+            'of the link, the heading or the inline tag it is in. Use --dry-run to check this before anything is stored.',
+        ]);
+    }
+
+    private function getUnchangedFieldsLogFileName()
+    {
+        return $this->kernelCacheDir . \DIRECTORY_SEPARATOR . 'unchanged_xmltext_fields.log';
+    }
+
+    private function removeUnchangedFieldsLog()
+    {
+        $filename = $this->getUnchangedFieldsLogFileName();
+        if (file_exists($filename)) {
+            unlink($filename);
+        }
+    }
+
+    /**
+     * Lists the fields that were not converted, also those of the sub processes, and returns the exit code.
+     */
+    private function reportUnchangedFields(OutputInterface $output)
+    {
+        $filename = $this->getUnchangedFieldsLogFileName();
+        $fields = file_exists($filename) ? file($filename, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        $this->removeUnchangedFieldsLog();
+        if ($fields === []) {
+            return 0;
+        }
+
+        $output->writeln(['', sprintf('%d field(s) were not converted and are unchanged:', \count($fields))]);
+        foreach ($fields as $field) {
+            $output->writeln('- ' . $field, OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln([
+            'Correct their XML and run this command again. Until a run ends without unchanged fields, do not remove this',
+            'package, because these content items cannot be loaded without it, and do not edit these fields.',
+        ]);
+
+        return 1;
+    }
+
+    private function leaveUnchanged(array $row, $reason)
+    {
+        $message = sprintf(
+            'Field #%d of content item #%d, version %d, language %s: %s',
+            $row['id'],
+            $row['contentobject_id'],
+            $row['version'],
+            $row['language_code'],
+            $reason
+        );
+        $this->logger->error('Not converted, the field is unchanged. ' . $message);
+        file_put_contents($this->getUnchangedFieldsLogFileName(), $message . "\n", FILE_APPEND | LOCK_EX);
     }
 
     protected function createCustomTagLog()
@@ -624,8 +743,9 @@ EOT
 
     protected function convertFields($dryRun, $contentId, $checkDuplicateIds, $checkIdValues, $offset, $limit)
     {
-        $statement = $this->gateway->getFieldRows(['ezxmltext', 'ezrichtext'], $contentId, $offset, $limit);
-        while ($row = $statement->fetch(FetchMode::ASSOCIATIVE)) {
+        // With SQLite, two processes ended with errors while rows were still being read
+        $rows = $this->gateway->getFieldRows(['ezxmltext', 'ezrichtext'], $contentId, $offset, $limit)->fetchAll(FetchMode::ASSOCIATIVE);
+        foreach ($rows as $row) {
             if ($row['data_type_string'] === 'ezrichtext') {
                 continue;
             }
@@ -644,9 +764,30 @@ EOT
                         'original' => $inputValue,
                     ]
                 );
+                $this->leaveUnchanged($row, 'The XML cannot be read.');
+                continue;
             }
+            // The converter changes the document
+            $stored = clone $xmlDoc;
             $converted = $this->converter->convert($xmlDoc, $checkDuplicateIds, $checkIdValues, $row['id']);
             $this->dumpOnErrors($this->converter->getErrors(), $row['data_text'], $row['contentobject_id'], $row['id'], $row['version'], $row['language_code']);
+
+            $missing = \is_string($converted) && $converted !== ''
+                ? (new MissingContent())->find($stored, $this->createDocument($converted))
+                : ['the whole text, because the result cannot be read'];
+            if ($missing !== []) {
+                $this->leaveUnchanged($row, 'The converted text would lack ' . implode(', ', $missing) . '.');
+                continue;
+            }
+
+            $values = (new MissingContent())->findValuesNotKept($stored, $this->createDocument($converted));
+            if ($values !== []) {
+                file_put_contents($this->getValuesNotKeptLogFileName(), implode("\n", $values) . "\n", FILE_APPEND | LOCK_EX);
+            }
+            $tags = (new MissingContent())->findInlineTagsWithBlocks($this->createDocument($converted));
+            if ($tags !== []) {
+                file_put_contents($this->getInlineTagsLogFileName(), implode("\n", $tags) . "\n", FILE_APPEND | LOCK_EX);
+            }
 
             $this->updateFieldRow($dryRun, $row['id'], $row['version'], $converted);
 

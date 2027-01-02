@@ -155,7 +155,8 @@ class ContentModelGateway
                     $query->createNamedParameter($datatypes, Connection::PARAM_STR_ARRAY)
                 )
             )
-            ->orderBy('a.id');
+            ->orderBy('a.id')
+            ->addOrderBy('a.version');
 
         if ($contentId === null) {
             $query->setFirstResult($offset)

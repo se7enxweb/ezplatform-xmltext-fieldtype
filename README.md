@@ -36,6 +36,8 @@ _Once you have migrated your content you can remove the bundle from both `app/Ap
 
 **Warning: As of 1.6 this is now fully supported, but regardless of that always make a backup before using the migration tools.**
 
+Back up the database first: the command replaces the original text in every version.
+
 This package provides tools to migration existing XmlText fields to RichText, the enriched text format eZ Platform uses.
 The tool comes as a Symfony command, `ezxmltext:convert-to-richtext`.
 
