@@ -60,6 +60,9 @@ jobs:
       - name: Custom tags by their definition
         run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/lib/FieldType/Converter/CustomTagDefinitionTest.php
 
+      - name: The list of tags to look at
+        run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/bundle/Command/CheckOptionTest.php
+
       - name: The conversion command on SQLite
         run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php tests/bundle/Command
 
