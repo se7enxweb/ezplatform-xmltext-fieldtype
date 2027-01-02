@@ -7,6 +7,7 @@ namespace EzSystems\EzPlatformXmlTextFieldTypeBundle\Command;
 use DOMDocument;
 use ErrorException;
 use eZ\Publish\Core\FieldType\XmlText\Converter\RichText as RichTextConverter;
+use eZ\Publish\Core\FieldType\XmlText\Converter\SpaceBetweenWords;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway as Gateway;
 use Psr\Log\LogLevel;
 use Symfony\Component\Console\Command\Command;
@@ -202,12 +203,11 @@ EOT
     {
         $document = new DOMDocument();
 
-        $document->preserveWhiteSpace = false;
         $document->formatOutput = false;
 
         // In dev mode, symfony may throw \ErrorException
         try {
-            $result = $document->loadXml($xmlString);
+            $result = (new SpaceBetweenWords())->load((string)$xmlString, $document);
             if ($result === false) {
                 throw new RuntimeException('Unable to parse ezxmltext. Invalid XML format');
             }
