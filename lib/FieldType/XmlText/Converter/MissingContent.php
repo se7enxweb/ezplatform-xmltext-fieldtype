@@ -30,7 +30,7 @@ class MissingContent
     ];
 
     /**
-     * @param \DOMDocument $stored the text as it was before the conversion, which changes its document
+     * @param \DOMDocument $stored the text as it was before the conversion, with all its white space
      * @param \DOMDocument $converted
      *
      * @return string[] what is missing, without the text itself, because it goes into logs
@@ -41,6 +41,11 @@ class MissingContent
         $texts = $this->countMissingTexts($stored, $converted);
         if ($texts > 0) {
             $missing[] = sprintf('%d piece(s) of text', $texts);
+        }
+
+        $spaces = $this->countMissingSpaces($stored, $converted);
+        if ($spaces > 0) {
+            $missing[] = sprintf('%d space(s) between words', $spaces);
         }
 
         $after = $this->countValues($converted);
@@ -170,6 +175,59 @@ class MissingContent
         }
 
         return $texts;
+    }
+
+    /**
+     * Two words that had white space between them run together if the rich text has neither white space nor the border
+     * of a block in this place.
+     */
+    private function countMissingSpaces(DOMDocument $stored, DOMDocument $converted): int
+    {
+        list($before, $spaces) = $this->getPlacesOfSpaces($stored, false);
+        list($after, $separated) = $this->getPlacesOfSpaces($converted, true);
+
+        // Only the same text has the same places. Missing text is reported on its own.
+        return $before === $after ? \count(array_diff_key($spaces, $separated)) : 0;
+    }
+
+    /**
+     * @return array the text without white space, and the places in it that have white space before them
+     */
+    private function getPlacesOfSpaces(DOMDocument $document, bool $withBlocks): array
+    {
+        $text = '';
+        $places = [];
+        $expression = '//node()[self::* or self::text()][not(ancestor-or-self::*[local-name() = "ezconfig" or local-name() = "ezattribute"])]';
+        foreach ((new DOMXPath($document))->query($expression) as $node) {
+            if ($node instanceof DOMElement) {
+                if ($withBlocks && !\in_array($node->localName, SpaceBetweenWords::INLINE, true)) {
+                    $places[\strlen($text)] = true;
+                    $places[\strlen($text . preg_replace('/[\s\x{00a0}]+/u', '', $this->getTextOf($node)))] = true;
+                }
+                continue;
+            }
+            foreach (preg_split('/([\s\x{00a0}]+)/u', $node->nodeValue, -1, PREG_SPLIT_DELIM_CAPTURE) as $number => $part) {
+                if ($number % 2 === 0) {
+                    $text .= $part;
+                } else {
+                    $places[\strlen($text)] = true;
+                }
+            }
+        }
+        unset($places[0], $places[\strlen($text)]);
+
+        return [$text, $places];
+    }
+
+    private function getTextOf(DOMElement $element): string
+    {
+        $text = '';
+        $expression = './/text()[not(ancestor::*[local-name() = "ezconfig" or local-name() = "ezattribute"])]';
+        foreach ((new DOMXPath($element->ownerDocument))->query($expression, $element) as $node) {
+            $text .= $node->nodeValue;
+        }
+
+        return $text;
     }
 
     private function countStoredValues(DOMDocument $document): array
