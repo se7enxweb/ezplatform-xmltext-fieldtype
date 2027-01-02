@@ -84,6 +84,11 @@ jobs:
               working-directory: project
               run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/CustomTagDefinitionTest.php
 
+            - name: Spaces between words
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/SpaceBetweenWordsTest.php
+
             - name: The list of tags to look at
               if: ${{ !cancelled() }}
               working-directory: project
