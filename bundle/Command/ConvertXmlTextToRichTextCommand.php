@@ -29,6 +29,11 @@ use Throwable;
 
 class ConvertXmlTextToRichTextCommand extends Command
 {
+    /**
+     * Fields of rich text have one of these names. A database can have both.
+     */
+    const RICH_TEXT_TYPES = ['ibexa_richtext', 'ezrichtext'];
+
     const MAX_OBJECTS_PER_CHILD = 1000;
     const DEFAULT_REPOSITORY_USER = 'admin';
 
@@ -284,7 +289,7 @@ EOT
         $fields = 0;
         $unreadable = 0;
         $lines = [];
-        foreach ($this->getBatches('ibexa_richtext', $this->batchSize) as $rows) {
+        foreach ($this->getRichTextBatches() as $rows) {
             foreach ($rows as $row) {
                 ++$fields;
                 try {
@@ -579,15 +584,15 @@ EOT
 
     protected function fixEmbeddedImages($dryRun, $contentId, OutputInterface $output)
     {
-        $count = $this->gateway->getRowCountOfContentObjectAttributes('ibexa_richtext', $contentId);
+        $count = $this->gateway->getRowCountOfContentObjectAttributes(self::RICH_TEXT_TYPES, $contentId);
 
         $output->writeln("Found $count field rows to convert.");
         $this->progressBarStart($output, $count);
 
         $totalCount = 0;
         $batches = $contentId === null
-            ? $this->getBatches('ibexa_richtext', $this->batchSize)
-            : [$this->gateway->getFieldRows('ibexa_richtext', $contentId, null, null)->fetchAllAssociative()];
+            ? $this->getRichTextBatches()
+            : [$this->gateway->getFieldRows(self::RICH_TEXT_TYPES, $contentId, null, null)->fetchAllAssociative()];
         foreach ($batches as $rows) {
             foreach ($rows as $row) {
                 if (empty($row['data_text'])) {
@@ -621,7 +626,7 @@ EOT
                         ]
                     );
                 } else {
-                    $this->updateFieldRow($dryRun, $row['id'], $row['version'], $converted);
+                    $this->updateFieldRow($dryRun, $row['id'], $row['version'], $converted, $row['data_type_string']);
 
                     $this->logger->info(
                         "Updated $updatedCount embded image(s) in ezrichtext field #{$row['id']}",
@@ -651,9 +656,9 @@ EOT
         $output->writeln("Converted $count ezxmltext field definitions to ezrichtext");
     }
 
-    protected function updateFieldRow($dryRun, $id, $version, $datatext)
+    protected function updateFieldRow($dryRun, $id, $version, $datatext, $datatype = 'ibexa_richtext')
     {
-        $updateQuery = $this->gateway->getUpdateFieldRowQuery($id, $version, $datatext);
+        $updateQuery = $this->gateway->getUpdateFieldRowQuery($id, $version, $datatext, $datatype);
         if (!$dryRun) {
             $updateQuery->executeStatement();
         }
@@ -835,6 +840,13 @@ EOT
     protected function getFieldRowsBetween(array $after, array $last, string $datatype = 'ezxmltext'): array
     {
         return $this->gateway->getFieldRowsBetween($datatype, $after[0], $after[1], $last[0], $last[1]);
+    }
+
+    private function getRichTextBatches(): iterable
+    {
+        foreach (self::RICH_TEXT_TYPES as $type) {
+            yield from $this->getBatches($type, $this->batchSize);
+        }
     }
 
     /**

@@ -253,9 +253,10 @@ class ContentModelGateway
      * @param int $id
      * @param int $version
      * @param string $datatext
+     * @param string $datatype
      * @return \Doctrine\DBAL\Query\QueryBuilder
      */
-    public function getUpdateFieldRowQuery($id, $version, $datatext)
+    public function getUpdateFieldRowQuery($id, $version, $datatext, $datatype = 'ibexa_richtext')
     {
         $updateQuery = $this->dbal->createQueryBuilder();
         $updateQuery->update(ContentGateway::CONTENT_FIELD_TABLE)
@@ -274,7 +275,7 @@ class ContentModelGateway
                 )
             )
             ->setParameters([
-                'datatypestring' => 'ibexa_richtext',
+                'datatypestring' => $datatype,
                 'datatext' => $datatext,
                 'id' => $id,
                 'version' => $version,
