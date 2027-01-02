@@ -17,6 +17,7 @@ use Symfony\Component\Console\Helper\ProgressBar;
 use eZ\Publish\Core\FieldType\XmlText\Value;
 use eZ\Publish\Core\FieldType\XmlText\Converter\MissingContent;
 use eZ\Publish\Core\FieldType\XmlText\Converter\RichText as RichTextConverter;
+use eZ\Publish\Core\FieldType\XmlText\Converter\SpaceBetweenWords;
 use eZ\Publish\Core\FieldType\XmlText\Persistence\Legacy\ContentModelGateway as Gateway;
 use Symfony\Component\Debug\Exception\ContextErrorException;
 use Symfony\Component\Process\PhpExecutableFinder;
@@ -900,7 +901,8 @@ EOT
         $document = $this->createDocument((string)$row['data_text'] === '' ? Value::EMPTY_VALUE : $row['data_text']);
         // The converter changes the document
         $hasText = trim($document->textContent) !== '';
-        $stored = clone $document;
+        $stored = new DOMDocument();
+        $stored->loadXML((string)$row['data_text'] === '' ? Value::EMPTY_VALUE : $row['data_text']);
 
         $converted = $this->converter->convert($document, $checkDuplicateIds, $checkIdValues, $row['id']);
         $this->dumpOnErrors($this->converter->getErrors(), $row['data_text'], $row['contentobject_id'], $row['id'], $row['version'], $row['language_code']);
@@ -1006,12 +1008,11 @@ EOT
     {
         $document = new DOMDocument();
 
-        $document->preserveWhiteSpace = false;
         $document->formatOutput = false;
 
         // In dev mode, symfony may throw Symfony\Component\Debug\Exception\ContextErrorException
         try {
-            $result = $document->loadXml($xmlString);
+            $result = (new SpaceBetweenWords())->load((string)$xmlString, $document);
             if ($result === false) {
                 throw new RuntimeException('Unable to parse ezxmltext. Invalid XML format');
             }
