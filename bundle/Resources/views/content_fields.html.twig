@@ -1,6 +1,10 @@
 {% extends '@EzPublishCore/content_fields.html.twig' %}
 
 {% block ezxmltext_field %}
-    {%- set field_value = field.value.xml|xmltext_to_html5 -%}
+    {%- set field_value = field.value.xml|xmltext_to_html5({
+        'content': contentInfo.id|default(null),
+        'version': versionInfo.versionNo|default(null),
+        'field': field.id|default(null)
+    }) -%}
     {{ block( 'simple_block_field' ) }}
 {% endblock %}
