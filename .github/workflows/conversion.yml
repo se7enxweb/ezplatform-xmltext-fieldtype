@@ -79,6 +79,11 @@ jobs:
               working-directory: project
               run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/CompleteTextTest.php
 
+            - name: Custom tags by their definition
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/CustomTagDefinitionTest.php
+
             - name: Fields that cannot be read
               if: ${{ !cancelled() }}
               working-directory: project
