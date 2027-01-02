@@ -782,7 +782,7 @@ EOT
     {
         if (($this->exportDir !== '') && (\count($errors) > 0)) {
             $filterMatch = false;
-            $filename = $this->exportDir . \DIRECTORY_SEPARATOR . "ezxmltext_${contentobjectId}_${contentobjectAttribute}_${version}_${languageCode}";
+            $filename = $this->exportDir . \DIRECTORY_SEPARATOR . "ezxmltext_{$contentobjectId}_{$contentobjectAttribute}_{$version}_{$languageCode}";
 
             // Write error log
             foreach ($errors as $logLevel => $logErrors) {
