@@ -360,9 +360,11 @@ EOT
             $output->writeln(sprintf('- %s, in %d field(s)', $tag, $count), OutputInterface::OUTPUT_RAW);
         }
         $output->writeln([
-            'The editor loses the values of such tags. Define each of them in the settings of rich text with',
-            '"is_inline: false", restore the database and run this command again. If a tag is defined already, take it out',
-            'of the link, the heading or the inline tag it is in. Use --dry-run to check this before anything is stored.',
+            'The editor cannot keep such tags as they are. Define each of them in the settings of rich text with',
+            '"is_inline: false". If a tag is defined already, take it out of the link, the heading or the inline tag it is in.',
+            'Then put the original text of these fields and its type ezxmltext back from a copy of a backup, and run this',
+            'command again. Do not restore the whole database: that takes back every later change.',
+            'Use --dry-run to check this before anything is stored.',
         ]);
     }
 
