@@ -57,6 +57,8 @@ jobs:
             - name: Install the package in a new project
               env:
                   COMPOSER_NO_INTERACTION: 1
+                  # setup-php switches the security check of Composer off; this project keeps it
+                  COMPOSER_NO_AUDIT: 0
                   PACKAGE: '{"type":"path","url":"../package","options":{"symlink":false,"versions":{"se7enxweb/ezplatform-xmltext-fieldtype":"1.9.9999"}}}'
               run: |
                   if php -r 'exit(PHP_VERSION_ID >= 80000 ? 0 : 1);'; then export COMPOSER_IGNORE_PLATFORM_REQ=php+; fi
@@ -71,6 +73,11 @@ jobs:
                   composer show se7enxweb/ezplatform-xmltext-fieldtype | grep -F '1.9.9999'
                   # a second package with the same classes would be loaded instead of the changed files
                   test ! -e vendor/ezsystems/ezplatform-xmltext-fieldtype
+
+            - name: The stylesheets of the installed package
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: php vendor/phpunit/phpunit/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/DependencyInjection/StylesheetsTest.php
 
             - name: All text is kept
               if: ${{ !cancelled() }}

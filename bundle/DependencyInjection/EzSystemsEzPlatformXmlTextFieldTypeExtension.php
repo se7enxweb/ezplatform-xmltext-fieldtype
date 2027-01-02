@@ -32,6 +32,9 @@ class EzSystemsEzPlatformXmlTextFieldTypeExtension extends Extension implements 
      */
     public function load(array $configs, ContainerBuilder $container)
     {
+        // The stylesheets in the settings, wherever the package is installed
+        $container->setParameter('ezxmltext.package_dir', \dirname(__DIR__, 2));
+
         // Load core configuration
         $loader = new Loader\YamlFileLoader(
             $container,
