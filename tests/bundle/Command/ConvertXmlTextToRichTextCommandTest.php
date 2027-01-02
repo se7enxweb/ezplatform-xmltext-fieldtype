@@ -122,6 +122,51 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
         self::assertCount(0, preg_grep('/content item #1001/', $this->errors));
     }
 
+    public function testInlineTagWithParagraphsIsNamed(): void
+    {
+        $this->addField(1, 1, 'a <custom name="word">b</custom>');
+        $this->addField(2, 1, '<custom name="tag"><paragraph>c</paragraph></custom>');
+        $this->addField(3, 1, '<custom name="tag"><paragraph>d</paragraph></custom>');
+
+        self::assertSame(0, $this->runCommand(['--dry-run' => true]));
+        self::assertStringContainsString('- tag, in 2 field(s)', $this->output);
+
+        self::assertSame(0, $this->runCommand());
+        self::assertStringContainsString('- tag, in 2 field(s)', $this->output);
+        self::assertStringNotContainsString('- word', $this->output);
+    }
+
+    public function testValuesThatAreNotKeptAreNamed(): void
+    {
+        $this->addField(1, 1, '<custom name="sub" custom:class="k">a</custom>');
+        $this->addField(2, 1, '<custom name="sub" custom:class="k">b</custom> <custom name="sub" custom:unit="m">c</custom>');
+
+        foreach ([['--dry-run' => true], []] as $options) {
+            self::assertSame(0, $this->runCommand($options));
+            self::assertStringContainsString('- sub, value "class", in 2 field(s)', $this->output);
+            self::assertStringNotContainsString('"unit"', $this->output);
+        }
+        self::assertSame([], $this->getFields('ezxmltext'));
+    }
+
+    public function testDryRunNamesAFieldThatWouldLoseText(): void
+    {
+        $this->addField(2, 1, 'text 2');
+        $before = $this->getFields('ezxmltext');
+        $converter = $this->createStub(RichText::class);
+        $converter->method('getErrors')->willReturn([]);
+        $converter->method('getCustomTagLog')->willReturn(['inline' => [], 'block' => []]);
+        $converter->method('convert')->willReturn('<section xmlns="http://docbook.org/ns/docbook"><para>text</para></section>');
+
+        self::assertSame(1, $this->runCommand(['--dry-run' => true], 1000, $converter));
+
+        self::assertSame($before, $this->getFields('ezxmltext'));
+        self::assertStringContainsString(
+            '- Field "body" (#2) of content item #1002, version 1, language eng-GB: The converted text would lack 1 piece(s) of text.',
+            $this->output
+        );
+    }
+
     /**
      * @return iterable<string, array{int[]}>
      */
@@ -175,6 +220,7 @@ final class ConvertXmlTextToRichTextCommandTest extends TestCase
         yield 'nothing' => [''];
         yield 'an empty text' => ['<section xmlns="http://docbook.org/ns/docbook"/>'];
         yield 'broken XML' => ['<section>'];
+        yield 'a part of the text' => ['<section xmlns="http://docbook.org/ns/docbook"><para>text</para></section>'];
     }
 
     #[DataProvider('getUnusableResults')]
