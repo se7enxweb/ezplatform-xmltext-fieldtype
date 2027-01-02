@@ -126,7 +126,7 @@ php bin/console ezxmltext:convert-to-richtext --check
 ```
 
 Then define the custom tags of your texts in the configuration of rich text, because the definition decides what a tag
-becomes. Look at the changes before they are made, and correct the fields:
+becomes. Make a backup of the database first. Look at the changes before they are made, and correct the fields:
 
 ```
 php bin/console ezxmltext:convert-to-richtext --correct-inline-tags --dry-run
