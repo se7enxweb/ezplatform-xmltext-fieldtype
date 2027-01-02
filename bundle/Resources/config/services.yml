@@ -40,3 +40,4 @@ services:
             - "@ibexa.api.repository"
             - "@?logger"
             - "@ibexa.richtext.validator.docbook"
+            - "%ibexa.field_type.richtext.custom_tags%"
