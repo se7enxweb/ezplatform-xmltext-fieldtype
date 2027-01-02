@@ -41,6 +41,26 @@ class SpaceBetweenWordsTest extends TestCase
     }
 
     /**
+     * Icon fonts use the characters for private use. An icon must not be taken for a space.
+     */
+    public function testIconsAreKept()
+    {
+        $icon = html_entity_decode('&#xE000;', ENT_QUOTES, 'UTF-8');
+        $next = html_entity_decode('&#xE001;', ENT_QUOTES, 'UTF-8');
+        $words = "<emphasize>a</emphasize> <strong>b</strong>\n<strong>c</strong>";
+        $expected = "<emphasis>a</emphasis> <emphasis role=\"strong\">b</emphasis>\n<emphasis role=\"strong\">c</emphasis>";
+        foreach (['&#xE000;' => $icon, $icon => $icon, '&#57344;</strong><strong>&#xE001;' => "$icon</emphasis><emphasis role=\"strong\">$next"] as $stored => $kept) {
+            $converted = $this->convert("<paragraph><strong>$stored</strong>$words</paragraph>");
+            $converted->encoding = 'UTF-8';
+
+            self::assertSame(
+                "<para><emphasis role=\"strong\">$kept</emphasis>$expected</para>",
+                $converted->saveXML($converted->getElementsByTagName('para')->item(0))
+            );
+        }
+    }
+
+    /**
      * White space between blocks is no text, and it must not become a paragraph.
      */
     public function testWhiteSpaceBetweenBlocksIsDropped()
