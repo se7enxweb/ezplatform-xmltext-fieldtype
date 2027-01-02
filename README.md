@@ -116,6 +116,30 @@ of a `literal` with `class="html"`, and the content of an inline custom tag that
 all of it is bold. Only content that was converted with such a version is affected. To convert it again you need the
 original XML, so keep a backup of the database from before the conversion.
 
+### Correct custom tags of an earlier conversion
+
+Earlier versions could turn a custom tag with paragraphs into an inline tag. The online editor cannot edit such a tag
+correctly. List these tags first:
+
+```
+php bin/console ezxmltext:convert-to-richtext --check
+```
+
+Then define the custom tags of your texts in the configuration of rich text, because the definition decides what a tag
+becomes. Look at the changes before they are made, and correct the fields:
+
+```
+php bin/console ezxmltext:convert-to-richtext --correct-inline-tags --dry-run
+php bin/console ezxmltext:convert-to-richtext --correct-inline-tags
+```
+
+All versions of the content are corrected. A field is only written when its text, its values, its links and its
+embedded content stay the same and the result is valid rich text. Every tag that cannot be corrected is listed with the
+reason, and the command then ends with exit code 1. Nobody should edit content while the command runs. Clear the cache
+afterwards.
+
+The command cannot bring back text that is missing in the database.
+
 ## Copyright
 
 Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.

@@ -361,6 +361,32 @@ class RichText implements Converter
     }
 
     /**
+     * Corrects inline custom tags that have paragraphs, in a rich text that was read with all its white space.
+     *
+     * @param DOMDocument $richtextDocument is changed
+     * @return array the names of the corrected tags, the tags that stay with their reasons, and the reason why the
+     *               result must not be stored, or null
+     */
+    public function correctInlineTags(DOMDocument $richtextDocument): array
+    {
+        $before = $richtextDocument->cloneNode(true);
+        list($corrected, $left) = (new InlineTagCorrection($this->customTags))->correct($richtextDocument);
+
+        $reason = null;
+        if ($corrected !== []) {
+            // As it would be read again
+            $after = new DOMDocument();
+            if (!$after->loadXML($richtextDocument->saveXML()) || !(new MissingContent())->isSameContent($before, $after)) {
+                $reason = 'the corrected text would not have the same content';
+            } elseif ($this->validator !== null && !empty($this->validator->validateDocument($after))) {
+                $reason = 'the corrected text would not be valid rich text';
+            }
+        }
+
+        return [$corrected, $left, $reason];
+    }
+
+    /**
      * Check if $inputDocument has any embed|embed-inline tags without node_id or object_id.
      * @param DOMDocument $inputDocument
      * @param int|null $contentFieldId

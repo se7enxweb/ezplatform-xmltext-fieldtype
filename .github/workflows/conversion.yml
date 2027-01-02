@@ -30,6 +30,13 @@ jobs:
                     POSTGRES_DB: testdb
                 ports: ['35432:5432']
                 options: --health-cmd=pg_isready --health-interval=5s --health-retries=20
+            mariadb:
+                image: mariadb:10.11
+                env:
+                    MARIADB_ROOT_PASSWORD: root
+                    MARIADB_DATABASE: testdb
+                ports: ['33306:3306']
+                options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-retries=20
 
         strategy:
             fail-fast: false
@@ -46,7 +53,7 @@ jobs:
               with:
                   php-version: ${{ matrix.php }}
                   coverage: none
-                  extensions: gd, curl, intl, xsl, mbstring, zip, pdo_sqlite, pdo_pgsql
+                  extensions: gd, curl, intl, xsl, mbstring, zip, pdo_sqlite, pdo_pgsql, pdo_mysql
                   ini-values: memory_limit=-1, date.timezone=UTC
                   tools: composer:v2
 
@@ -93,6 +100,30 @@ jobs:
               if: ${{ !cancelled() }}
               working-directory: project
               run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/Command/CheckOptionTest.php
+
+            - name: The correction of inline tags
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/lib/FieldType/Converter/InlineTagCorrectionTest.php
+
+            - name: The option to correct inline tags on SQLite
+              if: ${{ !cancelled() }}
+              working-directory: project
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/Command/CorrectInlineTagsOptionTest.php
+
+            - name: The option to correct inline tags on PostgreSQL
+              if: ${{ !cancelled() }}
+              working-directory: project
+              env:
+                  DATABASE_URL: pgsql://postgres:root@127.0.0.1:35432/testdb?serverVersion=17
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/Command/CorrectInlineTagsOptionTest.php
+
+            - name: The option to correct inline tags on MariaDB
+              if: ${{ !cancelled() }}
+              working-directory: project
+              env:
+                  DATABASE_URL: mysql://root:root@127.0.0.1:33306/testdb?serverVersion=10.11.18-MariaDB
+              run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php ../package/tests/bundle/Command/CorrectInlineTagsOptionTest.php
 
             - name: Fields that cannot be read
               if: ${{ !cancelled() }}

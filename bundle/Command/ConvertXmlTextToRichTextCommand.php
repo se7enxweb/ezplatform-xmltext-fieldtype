@@ -151,6 +151,12 @@ EOT
                 'Only read the fields that are rich text, and list custom tags that may have lost their text in an earlier conversion. Nothing is changed.'
             )
             ->addOption(
+                'correct-inline-tags',
+                null,
+                InputOption::VALUE_NONE,
+                'Only correct custom tags with paragraphs that an earlier conversion made inline tags. Define the custom tags first, and start with --dry-run. Fields of ezxmltext are not converted.'
+            )
+            ->addOption(
                 'dry-run',
                 null,
                 InputOption::VALUE_NONE,
@@ -228,6 +234,10 @@ EOT
             ));
 
             return 0;
+        }
+
+        if ($input->getOption('correct-inline-tags')) {
+            return $this->correctInlineTags($input, $output);
         }
 
         if ($input->getOption('check')) {
@@ -332,6 +342,126 @@ EOT
         ]);
 
         return 0;
+    }
+
+    /**
+     * Each field is written with one query, so the command can be stopped and started again.
+     */
+    private function correctInlineTags(InputInterface $input, OutputInterface $output): int
+    {
+        foreach (['check', 'fix-embedded-images-only'] as $option) {
+            if ($input->getOption($option)) {
+                throw new RuntimeException("The option --correct-inline-tags cannot be used together with --$option");
+            }
+        }
+        if ((int) $input->getOption('concurrency') !== 1) {
+            throw new RuntimeException('Multi concurrency is not supported together with the --correct-inline-tags option');
+        }
+        if ($this->gateway->isDatabaseOfExponential()) {
+            throw new RuntimeException('This database belongs to an Exponential installation, which cannot read rich text. Nothing was changed.');
+        }
+
+        $contentId = $input->getOption('test-content-object');
+        $dryRun = $input->getOption('dry-run') || $contentId !== null;
+        $batches = $contentId === null
+            ? $this->getRichTextBatches()
+            : [$this->gateway->getFieldRows(self::RICH_TEXT_TYPES, $contentId, null, null)->fetchAllAssociative()];
+        $fields = 0;
+        $done = [];
+        $open = [];
+        foreach ($batches as $rows) {
+            foreach ($rows as $row) {
+                ++$fields;
+                if ((string)$row['data_text'] === '') {
+                    continue;
+                }
+                $place = sprintf(
+                    'Content item #%d, version %d, language %s, field #%d: ',
+                    $row['contentobject_id'],
+                    $row['version'],
+                    $row['language_code'],
+                    $row['id']
+                );
+                $document = $this->readRichText($row['data_text']);
+                if ($document === null) {
+                    $open[] = $place . 'could not be read as XML';
+                    continue;
+                }
+                list($corrected, $left, $reason) = $this->converter->correctInlineTags($document);
+                if ($corrected !== [] && $reason === null && !$dryRun) {
+                    $reason = $this->storeCorrectedText($row, $document->saveXML());
+                }
+                if ($reason !== null) {
+                    $open[] = $place . 'the field is unchanged, ' . $reason . ': ' . implode(', ', array_merge($corrected, $left));
+                    continue;
+                }
+                if ($corrected !== []) {
+                    $done[] = $place . implode(', ', $corrected);
+                }
+                if ($left !== []) {
+                    $open[] = $place . implode(', ', $left);
+                }
+            }
+        }
+
+        $output->writeln(sprintf('%d field(s) with rich text were read.', $fields));
+        $output->writeln(['', sprintf($dryRun ? '%d field(s) would be corrected. Nothing was changed:' : '%d field(s) were corrected:', \count($done))]);
+        foreach ($done as $line) {
+            $output->writeln('- ' . $line, OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln(['', sprintf('%d field(s) were not corrected, or only in part:', \count($open))]);
+        foreach ($open as $line) {
+            $output->writeln('- ' . $line, OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln([
+            '',
+            'This brings back no text that is missing in the database. Clear the cache after a correction.',
+        ]);
+
+        return $open === [] ? 0 : 1;
+    }
+
+    /**
+     * Keeps all white space, unlike createDocument().
+     */
+    private function readRichText(string $text): ?DOMDocument
+    {
+        $document = new DOMDocument();
+        try {
+            if (!$document->loadXML($text)) {
+                return null;
+            }
+        } catch (ErrorException $e) {
+            // In dev mode, symfony may throw it
+            return null;
+        }
+        // Without it, saveXML() would write every other character than ASCII as a number
+        $document->encoding = $document->encoding ?: 'UTF-8';
+
+        return $document;
+    }
+
+    /**
+     * @return string|null the reason why the field was not written
+     */
+    private function storeCorrectedText(array $row, string $text): ?string
+    {
+        $id = (int) $row['id'];
+        $version = (int) $row['version'];
+        $now = $this->gateway->getFieldRowsBetween($row['data_type_string'], $id, $version - 1, $id, $version);
+        if (\count($now) !== 1 || $now[0]['data_text'] !== $row['data_text']) {
+            return 'somebody changed it meanwhile';
+        }
+        $this->updateFieldRow(false, $id, $version, $text, $row['data_type_string']);
+        $this->logger->info(
+            "Corrected inline tags in rich text field #$id, version $version",
+            [
+                'original' => $row['data_text'],
+                'converted' => $text,
+            ]
+        );
+
+        return null;
     }
 
     protected function baseExecute(InputInterface $input, OutputInterface $output, &$dryRun)

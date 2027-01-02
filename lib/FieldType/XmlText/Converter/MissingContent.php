@@ -143,6 +143,45 @@ class MissingContent
         return [$this->findInlineTagsWithBlocks($richText), array_values(array_unique($empty))];
     }
 
+    /**
+     * Compares a rich text before and after the correction of its inline tags. Only paragraphs and formats may have been
+     * divided, and inline tags may have become block tags.
+     */
+    public function isSameContent(DOMDocument $before, DOMDocument $after): bool
+    {
+        return implode('', $this->getTexts($before, '//text()')) === implode('', $this->getTexts($after, '//text()'))
+            && $this->countMissingSpaces($before, $after) === 0
+            && $this->countValues($before) == $this->countValues($after)
+            && $this->countElements($before) == $this->countElements($after);
+    }
+
+    /**
+     * @return int[] how often each element with the same attributes is there, and each id
+     */
+    private function countElements(DOMDocument $document): array
+    {
+        $elements = [];
+        foreach ((new DOMXPath($document))->query('//*') as $element) {
+            /** @var \DOMElement $element */
+            $id = $element->getAttributeNS('http://www.w3.org/XML/1998/namespace', 'id');
+            if ($id !== '') {
+                $elements[] = 'id ' . $id;
+            }
+            if (\in_array($element->localName, ['para', 'emphasis'], true)) {
+                continue;
+            }
+            $attributes = [];
+            foreach ($element->attributes as $attribute) {
+                $attributes[] = $attribute->nodeName . '=' . $attribute->value;
+            }
+            sort($attributes);
+            $name = $element->localName === 'eztemplateinline' ? 'eztemplate' : $element->localName;
+            $elements[] = $name . ' ' . implode(' ', $attributes);
+        }
+
+        return array_count_values($elements);
+    }
+
     private function countMissingTexts(DOMDocument $stored, DOMDocument $converted): int
     {
         // Values of tags are compared on their own
