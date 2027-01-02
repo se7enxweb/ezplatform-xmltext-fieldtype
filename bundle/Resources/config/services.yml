@@ -40,3 +40,4 @@ services:
             - "@ezpublish.api.repository"
             - "@?logger"
             - "@ezrichtext.validator.docbook"
+            - "%ezplatform.ezrichtext.custom_tags%"
