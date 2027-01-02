@@ -9,6 +9,7 @@ use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMXPath;
+use RuntimeException;
 
 /**
  * Without "preserveWhiteSpace", PHP also drops the space between two formatted words, and they run together. Here the
@@ -30,11 +31,6 @@ class SpaceBetweenWords
     ];
 
     /**
-     * A character for private use. It takes the place of a space while the text is read.
-     */
-    const PLACEHOLDER = "\u{e000}";
-
-    /**
      * @param string $xml
      * @param \DOMDocument $document an empty document that gets the text
      *
@@ -53,10 +49,11 @@ class SpaceBetweenWords
                 $spaces[] = $node;
             }
         }
+        $placeholder = $this->getUnusedCharacter($complete->textContent);
         $values = [];
         foreach ($spaces as $node) {
             $values[] = $node->nodeValue;
-            $node->nodeValue = self::PLACEHOLDER;
+            $node->nodeValue = $placeholder;
         }
 
         $document->preserveWhiteSpace = false;
@@ -64,12 +61,27 @@ class SpaceBetweenWords
             return false;
         }
         if ($values !== []) {
-            foreach ((new DOMXPath($document))->query('//text()[. = "' . self::PLACEHOLDER . '"]') as $node) {
+            foreach ((new DOMXPath($document))->query('//text()[. = "' . $placeholder . '"]') as $node) {
                 $node->nodeValue = array_shift($values);
             }
         }
 
         return true;
+    }
+
+    /**
+     * Takes the place of a space while the text is read. Icon fonts use characters of this range, too.
+     */
+    private function getUnusedCharacter(string $text): string
+    {
+        for ($code = 0xE000; $code <= 0xF8FF; ++$code) {
+            $character = html_entity_decode('&#' . $code . ';', ENT_QUOTES, 'UTF-8');
+            if (strpos($text, $character) === false) {
+                return $character;
+            }
+        }
+
+        throw new RuntimeException('The text uses every character for private use.');
     }
 
     private function isBetweenWords(DOMNode $space): bool
