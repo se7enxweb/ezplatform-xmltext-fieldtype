@@ -131,6 +131,12 @@ EOT
                 1
             )
             ->addOption(
+                'check',
+                null,
+                InputOption::VALUE_NONE,
+                'Only read the fields that are rich text, and list custom tags that may have lost their text in an earlier conversion. Nothing is changed.'
+            )
+            ->addOption(
                 'dry-run',
                 null,
                 InputOption::VALUE_NONE,
@@ -201,6 +207,10 @@ EOT
 
     protected function execute(InputInterface $input, OutputInterface $output)
     {
+        if ($input->getOption('check')) {
+            return $this->listTagsToLookAt($output);
+        }
+
         $this->baseExecute($input, $output, $dryRun);
         $this->createCustomTagLog();
         $this->removeInlineTagsLog();
@@ -244,6 +254,63 @@ EOT
         $this->reportInlineTags($output);
 
         return $this->reportUnchangedFields($output);
+    }
+
+    /**
+     * Only reads. What it lists can be intended, so the exit code does not depend on it.
+     */
+    private function listTagsToLookAt(OutputInterface $output)
+    {
+        $missingContent = new MissingContent();
+        $fields = 0;
+        $unreadable = 0;
+        $lines = [];
+        $offset = 0;
+        do {
+            $rows = $this->gateway->getFieldRows('ezrichtext', null, $offset, self::MAX_OBJECTS_PER_CHILD)->fetchAll(FetchMode::ASSOCIATIVE);
+            foreach ($rows as $row) {
+                ++$fields;
+                try {
+                    $document = $this->createDocument((string)$row['data_text'] === '' ? Value::EMPTY_VALUE : $row['data_text']);
+                } catch (RuntimeException $e) {
+                    ++$unreadable;
+                    continue;
+                }
+                list($inline, $empty) = $missingContent->findTagsToLookAt($document);
+                $found = array_filter([
+                    $inline === [] ? '' : 'inline tags with paragraphs: ' . implode(', ', $inline),
+                    $empty === [] ? '' : 'tags with values, but without content: ' . implode(', ', $empty),
+                ]);
+                if ($found !== []) {
+                    $lines[] = sprintf(
+                        'Content item #%d, version %d, language %s, field #%d: %s',
+                        $row['contentobject_id'],
+                        $row['version'],
+                        $row['language_code'],
+                        $row['id'],
+                        implode('; ', $found)
+                    );
+                }
+            }
+            $offset += self::MAX_OBJECTS_PER_CHILD;
+        } while (\count($rows) === self::MAX_OBJECTS_PER_CHILD);
+
+        $output->writeln(sprintf('%d field(s) with rich text were read. Nothing was changed.', $fields));
+        if ($unreadable > 0) {
+            $output->writeln(sprintf('%d of them could not be read as XML and were not checked.', $unreadable));
+        }
+        $output->writeln(['', sprintf('%d field(s) have custom tags to look at:', \count($lines))]);
+        foreach ($lines as $line) {
+            $output->writeln('- ' . $line, OutputInterface::OUTPUT_RAW);
+        }
+        $output->writeln([
+            '',
+            'This is a list to look at, not a list of faults. A tag without content can be intended, for example a divider.',
+            'The list cannot show what a lost text was. It does not name tags that lost only a part of their text, or tags',
+            'without values. Compare a text with a backup of the database from before the conversion.',
+        ]);
+
+        return 0;
     }
 
     protected function baseExecute(InputInterface $input, OutputInterface $output, &$dryRun)
